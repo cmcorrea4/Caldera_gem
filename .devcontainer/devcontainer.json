@@ -1,0 +1,16 @@
+{
+  "name": "Caldera B-201 · Levelbot",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "hostRequirements": { "cpus": 4, "memory": "16gb" },
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": { "label": "Caldera B-201", "onAutoForward": "openBrowser" },
+    "11434": { "label": "Ollama (interno)", "onAutoForward": "ignore" }
+  },
+  "containerEnv": { "MODELO_OLLAMA": "gemma3:4b" },
+  "postCreateCommand": "bash .devcontainer/instalar.sh",
+  "postStartCommand": "bash .devcontainer/iniciar.sh",
+  "customizations": {
+    "codespaces": { "openFiles": ["README.md"] }
+  }
+}
