@@ -1,0 +1,1879 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caldera pirotubular · gemelo digital con Levelbot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sala de control industrial — clínico, preciso, sin adornos.
+   IDEA: la sala de calderas: la caldera B-201 al centro, los mandos se despliegan a demanda.
+   PICTURE: la escena 3D (caldera con corte, quemador, tren de gas, columna de nivel, agua de alimentación, vapor y tablero) ocupa toda la vista.
+   COLOUR and TYPE: acero #d5dbe0, negro, blanco, rojo alarma #e8251a; noche #16191c. Inter Tight + Inter, JetBrains Mono para tópicos.
+   LAYOUT: barra negra arriba, lectura dominante a la izquierda, paneles a la derecha, gráfica abajo, vistas abajo a la izquierda. */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fcfcfb,#1a1a19);--panel2:light-dark(#eef1f3,#22262a);--ink:light-dark(#0b0b0b,#f0efec);--ink2:light-dark(#52514e,#c3c2b7);--muted:#898781;--line:light-dark(#c3c9ce,#33383d);--grid:light-dark(#e1e0d9,#2c2c2a);--axis:light-dark(#c3c2b7,#383835);--alarm:#e8251a;--s1:light-dark(#2a78d6,#3987e5);--s2:light-dark(#eb6834,#d95926);--good:#0ca30c;--warn:#fab219;--crit:#d03b3b;--focus:light-dark(#2a78d6,#86b6ef)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;margin:0;line-height:1.1}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.bar{background:#0b0b0b;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px max(2vw,14px);border-bottom:3px solid var(--alarm)}
+.bar h1{font-size:20px}.bar h1 span{font-weight:600;color:#a9b1b8}
+.bar p{margin:2px 0 0;color:#a9b1b8;font-size:13px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #3a3f44;border-radius:99px;padding:3px 10px;font-size:13px;color:#d5dbe0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dot{width:8px;height:8px;border-radius:50%;background:#6b7177}.dot.on{background:var(--good)}.dot.err{background:var(--alarm)}.dot.warn{background:var(--warn)}
+.tabs{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{background:#1d2125;border:1px solid #3a3f44;color:#fff;border-radius:8px;padding:0 14px;min-height:40px;font-weight:500}
+.tabs button[aria-pressed=true]{background:#d5dbe0;color:#0b0b0b;border-color:#d5dbe0}
+.cnt{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--alarm);color:#fff;font-size:12px;line-height:20px;text-align:center}
+.stage{position:relative;flex:1;overflow:hidden}
+#c3d{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
+.tag{position:absolute;left:0;top:0;pointer-events:auto;padding:3px 8px;border-radius:5px;border:1px solid rgba(255,255,255,.14);background:rgba(11,11,11,.78);color:#fff;font-size:12px;line-height:1.3;white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums}
+.tag b{font-family:"Inter Tight",sans-serif;font-weight:700;margin-right:6px}
+.tag.al{background:rgba(160,20,12,.92);border-color:#ff8a80}
+.readout{position:absolute;left:14px;top:14px;width:min(320px,40%);background:rgba(11,11,11,.86);color:#fff;border-radius:12px;padding:14px 16px;backdrop-filter:blur(6px);z-index:2}
+.ro-l{font-size:13px;color:#a9b1b8}
+.ro-big{display:flex;align-items:baseline;gap:8px}
+.ro-big b{font:700 clamp(40px,5vw,56px)/1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.ro-big span{color:#a9b1b8}.ro-big em{font-style:normal;color:#a9b1b8;font-size:13px;margin-left:auto;white-space:nowrap}
+.lvl{position:relative;height:8px;background:#30353a;border-radius:4px;margin:10px 0 4px}
+.lvl i{position:absolute;left:0;top:0;bottom:0;width:0;background:#5aa9e6;border-radius:4px}
+.lvl s{position:absolute;top:-2px;width:1px;height:12px;background:#ff8a80}
+.lvl b{position:absolute;top:-4px;width:3px;height:16px;margin-left:-1px;background:#fff;border-radius:1px}
+.badge{display:inline-flex;align-items:center;gap:6px;margin:8px 0 10px;padding:3px 10px;border-radius:6px;font-weight:600;font-size:13px;background:#2b3035;color:#fff}
+.badge.run{background:#0a5c0a}.badge.flt{background:var(--crit)}.badge.lim{background:var(--warn);color:#0b0b0b}
+.ro-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:0}
+.ro-grid dt{font-size:12px;color:#a9b1b8}.ro-grid dd{margin:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ro-grid dd b{font-size:17px;font-weight:600}
+.meter{height:4px;background:#30353a;border-radius:2px;margin-top:3px;overflow:hidden}.meter i{display:block;height:100%;width:0;background:#d5dbe0;border-radius:2px}
+.alstrip{position:absolute;top:14px;right:14px;z-index:2;max-width:min(440px,calc(100% - 360px));display:flex;gap:10px;align-items:center;background:var(--crit);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-size:14px;text-align:left;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.alstrip b{font-family:"Inter Tight",sans-serif}
+.alstrip.acked{background:#3a1513;border:1px solid var(--crit)}
+.alstrip:not(.acked){animation:pulse 1.2s steps(2) infinite}
+@keyframes pulse{50%{background:#8f1a12}}
+.banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;max-width:min(520px,90%);background:#0b0b0b;color:#fff;border-left:4px solid var(--alarm);border-radius:8px;padding:14px 16px;font-size:14px}
+.views{position:absolute;left:14px;bottom:14px;display:flex;gap:6px;flex-wrap:wrap;z-index:2;max-width:calc(100% - 28px);align-items:center}
+.views button,.btn,.views select{min-height:40px;padding:0 13px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-weight:500}
+.views button[aria-pressed=true]{background:#0b0b0b;color:#fff;border-color:#0b0b0b}
+.views .sep{width:1px;height:28px;background:var(--line);margin:0 4px}
+.btn.pri{background:#0b0b0b;color:#fff;border-color:#0b0b0b}
+:root[data-theme=dark] .btn.pri{background:#d5dbe0;color:#0b0b0b}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.pri{background:#d5dbe0;color:#0b0b0b}}
+.btn.go{background:#0a5c0a;color:#fff;border-color:#0a5c0a}.btn.stop{background:var(--alarm);color:#fff;border-color:var(--alarm)}
+.btn.estop{background:#f2c200;color:#0b0b0b;border:2px solid var(--alarm);font-weight:700}
+.btn:disabled,input:disabled,.seg button:disabled{opacity:.45;cursor:not-allowed}
+.drawer{position:absolute;top:0;bottom:0;background:var(--panel);z-index:4;overflow-y:auto;transition:transform .25s ease;box-shadow:0 0 0 1px var(--line),0 10px 40px rgba(0,0,0,.25)}
+.drawer.right{right:0;width:min(440px,100%);transform:translateX(105%)}
+.drawer.open{transform:none}
+.dhead{position:sticky;top:0;background:var(--panel);display:flex;align-items:center;gap:10px;padding:14px 16px 10px;border-bottom:1px solid var(--line);z-index:1}
+.dhead h2{font-size:19px;flex:1}
+.x{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:20px;line-height:1}
+.pane{padding:14px 16px 24px}
+.pane h3{font-size:15px;margin:20px 0 8px}
+.pane h3:first-child{margin-top:0}
+.hint{color:var(--ink2);font-size:13px;margin:6px 0 10px}
+.hint.bad{color:var(--crit);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.row>*{flex:1 1 120px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)}
+input[type=number]{width:100%;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:30px;accent-color:#0b0b0b}
+:root[data-theme=dark] input[type=range]{accent-color:#d5dbe0}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) input[type=range]{accent-color:#d5dbe0}}
+.big4{display:grid;grid-template-columns:1fr 1fr;gap:8px}.big4 .btn{min-height:48px;font-weight:600}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:transparent;min-height:44px;padding:0 12px;font-weight:500}.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:#0b0b0b;color:#fff}
+:root[data-theme=dark] .seg button[aria-pressed=true]{background:#d5dbe0;color:#0b0b0b}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button[aria-pressed=true]{background:#d5dbe0;color:#0b0b0b}}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.presets button{min-height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);font-size:13px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;font-size:14px}
+.kv dt{color:var(--ink2)}.kv dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kpis div{background:var(--panel2);border-radius:8px;padding:8px 10px}
+.kpis small{display:block;color:var(--ink2);font-size:12px;line-height:1.3}
+.kpis b{font:700 20px "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.sw{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--grid);font-size:14px}
+.sw .dot{width:10px;height:10px}.sw span{flex:1}.sw b{font-weight:600}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--grid);font-size:14px;cursor:pointer}
+.chk input{width:20px;height:20px;margin-top:1px;accent-color:var(--alarm);flex:none}
+.chk small{display:block;color:var(--ink2);font-size:12.5px}
+.warnbox{border-left:3px solid var(--warn);background:var(--panel2);padding:8px 10px;font-size:13px;border-radius:4px;color:var(--ink2);margin:8px 0}
+.topics{font-size:12.5px;margin:6px 0 0;padding-left:18px;color:var(--ink2)}.topics code{color:var(--ink)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font-weight:600;color:var(--ink2);text-align:left;font-size:12.5px;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:7px 6px;border-bottom:1px solid var(--grid);vertical-align:top}
+td small{display:block;color:var(--ink2);font-size:12px}
+td button{min-height:30px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);font-size:12.5px;font-weight:600}
+tr.act td:first-child{box-shadow:inset 3px 0 0 var(--crit)}
+tr.act.unack{background:light-dark(#fde3e1,#3a1513)}
+.prio-Crítica{color:var(--crit);font-weight:700}
+.ev{list-style:none;margin:0;padding:0;font-size:13px}
+.ev li{display:grid;grid-template-columns:64px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--grid)}
+.ev time{color:var(--ink2);font-variant-numeric:tabular-nums}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:min(320px,50%);background:var(--panel);z-index:3;transform:translateY(105%);transition:transform .25s ease;box-shadow:0 -1px 0 var(--line),0 -10px 40px rgba(0,0,0,.2);display:flex;flex-direction:column}
+.sheet.open{transform:none}
+.shead{display:flex;align-items:center;gap:10px;padding:8px 14px;flex-wrap:wrap}
+.shead h2{font-size:16px}
+.mtabs{display:flex;gap:4px;flex-wrap:wrap}.mtabs button{min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:transparent;font-size:13px}.mtabs button[aria-pressed=true]{background:#0b0b0b;color:#fff;border-color:#0b0b0b}
+.lg{display:flex;gap:12px;font-size:12.5px;color:var(--ink2);margin-left:auto;flex-wrap:wrap}.lg i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
+.fig{position:relative;flex:1;margin:0 14px 10px}.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.tip{position:absolute;pointer-events:none;background:#0b0b0b;color:#fff;font-size:12.5px;padding:6px 9px;border-radius:6px;white-space:nowrap;z-index:2;font-variant-numeric:tabular-nums}
+.toast{position:absolute;right:14px;bottom:14px;z-index:6;background:#0b0b0b;color:#fff;padding:10px 14px;border-radius:8px;font-size:14px;max-width:min(420px,90%);opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
+.toast.show{opacity:1;transform:none}.toast.bad{background:var(--crit)}
+
+.ecotab{border-color:#2a78d6!important}
+.ecotab[aria-pressed=false]{background:#123a66!important}
+input[type=text],input[type=password],select.in{width:100%;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:16px;color:var(--ink)}
+.chatlog{display:flex;flex-direction:column;gap:10px;min-height:140px;max-height:48vh;overflow-y:auto;padding:4px 2px 8px;margin-top:6px}
+.msg{max-width:90%;padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:#0b0b0b;color:#fff;border-bottom-right-radius:4px}
+.msg.bot{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.err{align-self:stretch;max-width:none;background:light-dark(#fde3e1,#3a1513);color:var(--crit);border:1px solid var(--crit);font-size:13px}
+.msg .who{display:block;font:700 11.5px "Inter Tight",sans-serif;color:var(--ink2);margin-bottom:2px}
+.msg.user .who{color:#a9b1b8}
+.act{align-self:flex-start;border:1px solid var(--s1);border-left-width:4px;border-radius:8px;padding:8px 10px;font-size:13.5px;background:var(--panel);display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:92%}
+.act b{flex:1 1 100%;font-weight:600}
+.act button{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);font-weight:600}
+.act button.ok{background:#0b0b0b;color:#fff;border-color:#0b0b0b}
+.act.done{opacity:.65;border-color:var(--line)}
+.dots{display:inline-flex;gap:4px;padding:4px 0}.dots i{width:7px;height:7px;border-radius:50%;background:var(--ink2);animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{50%{opacity:.2}}
+.chatbar{display:flex;gap:6px;align-items:center;margin-top:8px}
+.chatbar input{flex:1;min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:22px;background:var(--panel2);font-size:16px;color:var(--ink)}
+.icbtn{width:44px;height:44px;flex:none;border-radius:50%;border:1px solid var(--line);background:var(--panel2);display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+.icbtn.send{background:#0b0b0b;color:#fff;border-color:#0b0b0b}
+.icbtn.rec{background:var(--alarm);border-color:var(--alarm);color:#fff}
+.icbtn svg{width:20px;height:20px}
+.sugs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.sugs button{min-height:32px;padding:0 10px;border-radius:99px;border:1px solid var(--line);background:transparent;font-size:12.5px}
+.ecobubble{position:absolute;left:calc(28px + min(320px,40%));top:14px;z-index:3;width:min(340px,calc(100% - 28px - min(320px,40%) - min(440px,100%) - 28px));min-width:220px;background:rgba(246,248,250,.96);color:#0b0b0b;border:1px solid #c3c9ce;border-left:4px solid #2a78d6;border-radius:10px;padding:10px 14px;font:14px/1.45 Inter,sans-serif;text-align:left;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.2);max-height:46%;overflow:auto}
+@media(max-width:760px){.ecobubble{display:none!important}}
+.ecobubble b{font-family:"Inter Tight",sans-serif;display:block;font-size:12px;color:#2a78d6}
+.ecobubble .dots i{background:#52514e}
+.tag.hl{outline:2px solid #36b7ff;outline-offset:2px;background:#0d3557}
+.cfg label.f{margin-top:10px}
+body.remote .plant-only{display:none!important}
+body:not(.remote) .remote-only{display:none!important}
+@media (max-width:760px){
+  .bar h1{font-size:17px}.bar p{display:none}.tabs{margin-left:0;width:100%}.tabs button{flex:1 1 auto;padding:0 8px;font-size:13px}
+  .readout{left:8px;right:8px;top:8px;width:auto;padding:10px 12px}
+  .ro-big b{font-size:36px}.ro-grid{grid-template-columns:repeat(3,1fr);gap:4px 10px}.ro-grid dd b{font-size:15px}.meter{display:none}
+  .alstrip{top:auto;bottom:64px;right:8px;left:8px;max-width:none}
+  .views{left:8px;bottom:8px;gap:4px}.views .sep{display:none}.views button,.views select{min-height:34px;padding:0 9px;font-size:13px}
+  .ro-l{font-size:12px}.badge{margin:6px 0}
+  .drawer.right{top:auto;height:74%;width:100%;transform:translateY(105%)}.drawer.open{transform:none}
+  .sheet{height:55%}
+  .tag{font-size:11px;padding:2px 6px}
+}
+@media (min-width:761px){.drawer.right.open~.sheet{right:min(440px,100%)}}
+@media (prefers-reduced-motion:reduce){.drawer,.sheet,.toast{transition:none}.alstrip{animation:none!important}}
+.ro-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ro-two .ro-big b{font-size:clamp(32px,3.6vw,44px)}
+.stat{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;background:var(--panel2);border-radius:8px;margin-bottom:8px;font-size:14px}.stat b{font-weight:600}
+.seq{list-style:none;display:flex;gap:4px;margin:0 0 10px;padding:0;font-size:12px}
+.seq li{flex:1;text-align:center;padding:6px 2px;border-radius:6px;background:var(--panel2);color:var(--ink2);line-height:1.2}
+.seq li.done{background:light-dark(#d7ecd7,#17321a);color:var(--ink)}
+.seq li.now{background:#0a5c0a;color:#fff;font-weight:600}
+@media (max-width:760px){.ro-two .ro-big b{font-size:30px}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div><h1>Caldera B-201 <span>· gemelo digital con Levelbot</span></h1><p class="plant-only">Pirotubular 100 BHP a gas · vapor a 8 barg · PIC-201 presión · LIC-201 nivel de 1 y 3 elementos</p><p class="remote-only">Consola remota · la caldera corre en otra pestaña de este navegador</p></div>
+  <div class="chips">
+    <span class="chip" id="chipAuth"><i class="dot on"></i>Mando local</span>
+    <span class="chip" id="chipBms"><i class="dot"></i>B-201</span>
+    <span class="chip plant-only" id="chipRemote"><i class="dot"></i>Consola remota sin conectar</span>
+    <span class="chip remote-only" id="chipLink"><i class="dot err"></i>Sin telemetría</span>
+    <span class="chip" id="chipTime">t 0:00</span>
+  </div>
+  <nav class="tabs" aria-label="Paneles">
+    <button data-open="levelbot" aria-pressed="false" class="ecotab">Levelbot</button>
+    <button data-open="nivel" aria-pressed="false">Nivel</button>
+    <button data-open="quemador" aria-pressed="false">Quemador</button>
+    <button data-open="proceso" aria-pressed="false">Vapor y agua</button>
+    <button data-open="alarmas" aria-pressed="false">Alarmas<span class="cnt" id="alCnt" hidden>0</span></button>
+    <button data-open="instructor" aria-pressed="false" class="plant-only">Instructor</button>
+    <button data-open="enlace" aria-pressed="false" class="plant-only">Enlace</button>
+    <button data-open="chart" aria-pressed="false" title="Atajo: G">Gráfica</button>
+  </nav>
+</header>
+<main class="stage">
+  <canvas id="c3d" aria-label="Escena 3D de la sala de calderas"></canvas>
+  <div id="labels"></div>
+  <button class="ecobubble" id="ecoBubble" type="button" hidden></button>
+  <section class="readout" aria-live="off">
+    <div class="ro-two">
+      <div><div class="ro-l">Presión PT-201</div><div class="ro-big"><b id="roP">--</b><span>barg</span></div></div>
+      <div><div class="ro-l">Nivel LT-201</div><div class="ro-big"><b id="roL">--</b><span>%</span></div></div>
+    </div>
+    <div class="lvl" aria-hidden="true"><i id="roLvl"></i><s style="left:10%"></s><s style="left:25%"></s><s style="left:75%"></s><b id="roSpMk"></b></div>
+    <div class="badge" id="roBadge">--</div>
+    <dl class="ro-grid">
+      <div><dt>Vapor FT-201</dt><dd><b id="roFs">--</b> kg/h</dd><div class="meter"><i id="mFs"></i></div></div>
+      <div><dt>Agua FT-202</dt><dd><b id="roFw">--</b> kg/h</dd><div class="meter"><i id="mFw"></i></div></div>
+      <div><dt>Fuego B-201</dt><dd><b id="roFr">--</b> %</dd><div class="meter"><i id="mFr"></i></div></div>
+      <div><dt>Válvula LV-201</dt><dd><b id="roLv">--</b> %</dd></div>
+      <div><dt>Demanda HV-203</dt><dd><b id="roDem">--</b> %</dd></div>
+      <div><dt>Chimenea TT-203</dt><dd><b id="roSt">--</b> °C</dd></div>
+    </dl>
+  </section>
+  <button class="alstrip" id="alStrip" hidden></button>
+  <div class="banner" id="banner" hidden></div>
+  <div class="views" role="toolbar" aria-label="Vista">
+    <button data-view="general" aria-pressed="true">General</button>
+    <button data-view="interior" aria-pressed="false">Interior</button>
+    <button data-view="quemador" aria-pressed="false">Quemador</button>
+    <button data-view="nivel" aria-pressed="false">Nivel</button>
+    <button data-view="vapor" aria-pressed="false">Vapor</button>
+    <button data-view="tablero" aria-pressed="false">Tablero</button>
+    <button data-view="levelbot" aria-pressed="false">Levelbot</button>
+    <span class="sep"></span>
+    <button id="bCut" aria-pressed="false" title="Corta el casco para ver el agua, los tubos y la llama">Corte</button>
+    <button id="bTags" aria-pressed="true">Etiquetas</button>
+    <button id="bFlow" aria-pressed="true">Flujo</button>
+    <button id="bQual" aria-pressed="true">Calidad alta</button>
+    <span class="sep plant-only"></span>
+    <button id="bPause" class="plant-only" aria-pressed="false">Pausar</button>
+    <select id="speed" class="plant-only" aria-label="Velocidad de simulación"><option value="1">×1</option><option value="2">×2</option><option value="5">×5</option><option value="10" selected>×10</option><option value="20">×20</option><option value="50">×50</option></select>
+  </div>
+
+  <aside class="drawer right" id="drRight" aria-label="Panel">
+    <div class="dhead"><h2 id="drTitle">Nivel</h2><button class="x" data-close="right" aria-label="Cerrar">×</button></div>
+    <div class="pane" data-pane="levelbot" hidden>
+      <p class="hint">Levelbot conoce la caldera y lee en vivo la presión, el nivel, los caudales, el quemador y las alarmas. Pregúntale por el estado, por qué se disparó el quemador o en qué se diferencian 1 y 3 elementos. Si le pides cambiar algo, te propone la acción y tú decides si se ejecuta.</p>
+      <div class="seg" role="group" aria-label="Motor de IA" id="provSeg"><button type="button" data-prov="openai" aria-pressed="true">OpenAI · nube</button><button type="button" data-prov="ollama" aria-pressed="false">Ollama · local</button></div>
+      <div class="row prov-ollama-quick" hidden style="align-items:end;margin:4px 0 2px"><label class="f" style="flex:1 1 200px">Modelo de Ollama<select id="olModel" class="in" aria-label="Modelo de Ollama"></select></label><button class="btn" id="olFetch" type="button" style="flex:0 0 auto">Actualizar lista</button></div>
+      <p class="hint" id="provHint"></p>
+      <div class="chatlog" id="chatLog" aria-live="polite"></div>
+      <div class="sugs" id="sugs"></div>
+      <form class="chatbar" id="chatForm">
+        <button type="button" class="icbtn" id="micBtn" aria-label="Dictar por voz" title="Dictar por voz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <input type="text" id="chatIn" autocomplete="off" placeholder="Pregúntale a Levelbot…" aria-label="Mensaje para Levelbot">
+        <button type="submit" class="icbtn send" id="sendBtn" aria-label="Enviar" title="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </form>
+      <p class="hint bad" id="chatErr" hidden></p>
+      <div class="row" style="margin-top:10px"><button class="btn" id="voiceBtn" type="button" aria-pressed="true">Voz activada</button><button class="btn" id="stopBtn" type="button">Callar</button><button class="btn" id="clearChat" type="button">Nueva conversación</button></div>
+      <details class="cfg"><summary>Conexión y voz</summary>
+        <div class="prov-openai">
+        <h3>OpenAI · api.interactivia.space</h3>
+        <label class="f">Endpoint (chat completions)<input type="text" id="ecoUrl" spellcheck="false"></label>
+        <label class="f">Modelo<select id="ecoModel" class="in"><option>gpt-4o-mini</option><option>gpt-4o</option><option>gpt-4.1-mini</option><option>gpt-3.5-turbo</option></select></label>
+        <label class="chk"><input type="checkbox" id="ecoRag"><span>Usar RAG (use_rag)<small>Actívalo si indexaste en tu backend el manual de la caldera.</small></span></label>
+        <label class="f">Token del backend (opcional)<input type="password" id="ecoKey" autocomplete="off" placeholder="Se guarda solo en este navegador"></label>
+        <p class="hint">No pongas aquí una clave de OpenAI: esa clave debe vivir solo en el servidor de la API.</p>
+        </div>
+        <div class="prov-ollama" hidden>
+        <h3>Ollama · modelo local</h3>
+        <label class="f">Servidor Ollama<input type="text" id="olUrl" spellcheck="false" placeholder="http://localhost:11434"></label>
+        <label class="f">Contexto (num_ctx, tokens)<input type="number" id="olCtx" min="2048" max="32768" step="1024" value="8192"></label>
+        <p class="hint">Ollama debe aceptar peticiones de esta página. Arráncalo con <code>OLLAMA_ORIGINS="*" ollama serve</code> (o pon el dominio de la página) y descarga el modelo con <code>ollama pull gemma3:4b</code>.</p>
+        </div>
+        <label class="f">Temperatura<input type="number" id="ecoTemp" min="0" max="1.5" step="0.1" value="0.4"></label>
+        <label class="chk"><input type="checkbox" id="ecoActs" checked><span>Permitir que Levelbot proponga acciones<small>Cada acción se ejecuta solo cuando la confirmas y respeta el selector Local/Remoto.</small></span></label>
+        <label class="f">Voz<select id="ecoVoice" class="in"></select></label>
+        <label class="f">Velocidad de la voz <output id="rateOut" style="color:var(--ink);font-weight:600">1,00</output><input type="range" id="ecoRate" min="0.8" max="1.3" step="0.05" value="1"></label>
+        <div class="row" style="margin-top:10px"><button class="btn" id="testApi" type="button">Probar conexión</button><button class="btn" id="testVoice" type="button">Probar voz</button></div>
+        <p class="hint" id="apiMsg"></p>
+      </details>
+    </div>
+
+    <div class="pane" data-pane="nivel" hidden>
+      <p class="hint bad authHint" hidden></p>
+      <h3>Estrategia de control</h3>
+      <div class="seg" role="group" aria-label="Estrategia"><button data-strat="1E" aria-pressed="false">1 elemento</button><button data-strat="3E" aria-pressed="false">3 elementos</button></div>
+      <p class="hint" id="stratHint"></p>
+      <h3>Modo de LIC-201</h3>
+      <div class="seg" role="group" aria-label="Modo LIC-201"><button data-lmode="MAN" aria-pressed="false">Manual</button><button data-lmode="AUTO" aria-pressed="false">Automático</button></div>
+      <h3>Consigna de nivel</h3>
+      <div class="row"><input type="range" id="lspIn" min="30" max="70" step="0.5" aria-label="Consigna de nivel" style="flex:3 1 160px"><label class="f" style="flex:1 1 90px">% de LT-201<input type="number" id="lspN" min="30" max="70" step="0.5"></label></div>
+      <h3>Salida manual a LV-201</h3>
+      <div class="row"><input type="range" id="lmvIn" min="0" max="100" step="0.5" aria-label="Apertura manual de LV-201" style="flex:3 1 160px"><label class="f" style="flex:1 1 90px">% apertura<input type="number" id="lmvN" min="0" max="100" step="0.5"></label></div>
+      <h3>Sintonía de LIC-201</h3>
+      <div class="row"><label class="f">Kp<input type="number" id="lkpIn" step="0.1" min="0" max="30"></label><label class="f">Ti (s)<input type="number" id="ltiIn" step="10" min="0" max="3000"></label><button class="btn pri" id="lApply" style="flex:0 0 auto">Aplicar</button></div>
+      <p class="hint bad" id="lErr" role="alert" hidden></p>
+      <p class="hint">Al cambiar de estrategia se carga su sintonía sugerida: 1 elemento Kp 6, Ti 600 s; 3 elementos Kp 1,5, Ti 900 s.</p>
+      <h3>Señales del lazo</h3>
+      <dl class="kv"><dt>Salida de LIC-201</dt><dd id="licOut">--</dd><dt>Vapor FT-201 (prealimentación)</dt><dd id="ficFs">--</dd><dt>SP de FIC-202</dt><dd id="ficSp">--</dd><dt>Agua FT-202</dt><dd id="ficPv">--</dd><dt>Orden a LV-201</dt><dd id="ficOut">--</dd></dl>
+      <h3>Desde la última perturbación</h3>
+      <div class="kpis"><div><small>Desviación máx. de nivel</small><b id="kL">—</b></div><div><small>Desviación máx. de presión</small><b id="kP">—</b></div><div><small>Recuperación</small><b id="kR">—</b></div></div>
+      <p class="hint" id="kWhat"></p>
+    </div>
+
+    <div class="pane" data-pane="quemador" hidden>
+      <p class="hint bad authHint" hidden></p>
+      <h3>Quemador B-201</h3>
+      <div class="stat"><span>Estado</span><b id="bmsTxt">--</b></div>
+      <ol class="seq" id="seqList"><li>Prepurga 30 s</li><li>Encendido</li><li>Fuego bajo 15 s</li><li>Modulando</li></ol>
+      <div class="big4">
+        <button class="btn go" id="bOn">▶ Encender</button>
+        <button class="btn stop" id="bOff">■ Apagar</button>
+        <button class="btn" id="bReset">↺ Rearmar bloqueo</button>
+        <button class="btn estop" id="estop">Paro de emergencia</button>
+      </div>
+      <p class="hint" id="bmsHint"></p>
+      <h3>Modo de PIC-201</h3>
+      <div class="seg" role="group" aria-label="Modo PIC-201"><button data-pmode="MAN" aria-pressed="false">Manual</button><button data-pmode="AUTO" aria-pressed="false">Automático</button></div>
+      <h3>Consigna de presión</h3>
+      <div class="row"><input type="range" id="pspIn" min="4" max="9.4" step="0.05" aria-label="Consigna de presión" style="flex:3 1 160px"><label class="f" style="flex:1 1 90px">barg<input type="number" id="pspN" min="4" max="9.4" step="0.05"></label></div>
+      <h3>Fuego manual</h3>
+      <div class="row"><input type="range" id="pmvIn" min="25" max="100" step="0.5" aria-label="Fuego manual" style="flex:3 1 160px"><label class="f" style="flex:1 1 90px">% de fuego<input type="number" id="pmvN" min="25" max="100" step="0.5"></label></div>
+      <h3>Sintonía de PIC-201</h3>
+      <div class="row"><label class="f">Kp (%/bar)<input type="number" id="pkpIn" step="1" min="0" max="200"></label><label class="f">Ti (s)<input type="number" id="ptiIn" step="10" min="0" max="3000"></label><button class="btn pri" id="pApply" style="flex:0 0 auto">Aplicar</button></div>
+      <p class="hint bad" id="pErr" role="alert" hidden></p>
+      <h3>Límites de presión</h3>
+      <dl class="kv"><dt>PSH-201 límite de operación</dt><dd>9,5 barg (reinicia a 8,0)</dd><dt>PSHH-201 bloqueo</dt><dd>10,0 barg</dd><dt>PSV-201 válvula de seguridad</dt><dd>abre a 10,3 barg</dd><dt>Fuego mínimo / máximo</dt><dd>25 % / 100 % (1450 kW)</dd></dl>
+    </div>
+
+    <div class="pane" data-pane="proceso" hidden>
+      <p class="hint bad authHint" hidden></p>
+      <h3>Demanda de vapor HV-203</h3>
+      <div class="row"><input type="range" id="demIn" min="0" max="100" step="1" aria-label="Demanda de vapor" style="flex:3 1 160px"><label class="f" style="flex:1 1 90px">% apertura<input type="number" id="demN" min="0" max="100" step="1"></label></div>
+      <div class="presets"><button data-dem="15">Carga baja 15 %</button><button data-dem="40">40 %</button><button data-dem="60">Normal 60 %</button><button data-dem="80">Pico 80 %</button></div>
+      <p class="hint">HV-203 representa los consumidores de vapor de la planta: es la perturbación. Un salto de demanda baja la presión y esponja el nivel.</p>
+      <h3>Bomba de alimentación P-201</h3>
+      <div class="stat"><span>Estado</span><b id="pumpTxt">--</b></div>
+      <div class="row" style="margin-top:0"><button class="btn go" id="pumpOn">▶ Arrancar</button><button class="btn stop" id="pumpOff">■ Parar</button></div>
+      <h3>Interruptores de seguridad</h3>
+      <div class="sw"><i class="dot" id="swLLd"></i><span>LSLL-201 · nivel muy bajo (10 %)</span><b id="swLL">--</b></div>
+      <div class="sw"><i class="dot" id="swHHd"></i><span>LSHH-201 · nivel muy alto (90 %)</span><b id="swHH">--</b></div>
+      <div class="sw"><i class="dot" id="swPHd"></i><span>PSHH-201 · presión muy alta (10 barg)</span><b id="swPH">--</b></div>
+      <div class="sw"><i class="dot" id="swPSVd"></i><span>PSV-201 · válvula de seguridad</span><b id="swPSV">--</b></div>
+      <h3>Balance y datos</h3>
+      <dl class="kv"><dt>Agua − vapor</dt><dd id="balTxt">--</dd><dt>Casco</dt><dd>Ø 1,6 m × 3,8 m</dd><dt>Agua de alimentación</dt><dd>85 °C desde TK-201</dd><dt>Capacidad</dt><dd>≈ 1700 kg/h a 8 barg</dd></dl>
+    </div>
+
+    <div class="pane" data-pane="alarmas" hidden>
+      <div class="row" style="align-items:center"><h3 style="margin:0;flex:1">Alarmas activas y sin reconocer</h3><button class="btn pri" id="ackAll" style="flex:0 0 auto">Reconocer todas</button></div>
+      <div class="scroll"><table><thead><tr><th>Hora</th><th>Tag · descripción</th><th>Estado</th><th></th></tr></thead><tbody id="alBody"></tbody></table></div>
+      <p class="hint" id="alEmpty">Sin alarmas activas ni pendientes de reconocer.</p>
+      <h3>Registro de eventos</h3>
+      <ul class="ev" id="events"></ul>
+    </div>
+
+    <div class="pane plant-only" data-pane="instructor" hidden>
+      <p class="hint">Inyecta fallas para que el estudiante las diagnostique con la tendencia, los caudales y la escena. Algunas terminan disparando alarmas o bloqueos por sí mismas.</p>
+      <label class="chk"><input type="checkbox" data-fault="freezeLT"><span>LT-201 congelado<small>El transmisor de nivel deja de actualizar la lectura.</small></span></label>
+      <label class="chk"><input type="checkbox" data-fault="stuck"><span>LV-201 pegada<small>La válvula de agua deja de seguir la orden.</small></span></label>
+      <label class="chk"><input type="checkbox" data-fault="pumpTrip"><span>Disparo térmico de P-201<small>La bomba se detiene aunque esté en marcha.</small></span></label>
+      <label class="chk"><input type="checkbox" data-fault="flameFail"><span>Falla de llama<small>El detector pierde la llama y el quemador se bloquea.</small></span></label>
+      <label class="chk"><input type="checkbox" data-fault="fouling"><span>Incrustación en los tubos<small>Baja la eficiencia y sube la temperatura de chimenea.</small></span></label>
+      <label class="chk"><input type="checkbox" data-fault="leak"><span>Fuga de vapor en el casco<small>Sale vapor antes de FT-201, sin medirse.</small></span></label>
+      <h3>Simulación</h3>
+      <div class="row"><button class="btn" id="resetBtn">Reiniciar caldera</button></div>
+    </div>
+
+    <div class="pane plant-only" data-pane="enlace" hidden>
+      <h3>Selector de mando</h3>
+      <div class="seg" role="group" aria-label="Selector de mando"><button data-auth="LOCAL" aria-pressed="true">Local</button><button data-auth="REMOTO" aria-pressed="false">Remoto</button></div>
+      <p class="hint">En Remoto, los mandos de esta pestaña quedan bloqueados y opera la consola remota. El paro de emergencia local funciona siempre.</p>
+      <h3>Enlace simulado</h3>
+      <label class="f">Latencia <output id="latOut" style="color:var(--ink);font-weight:600">0 ms</output><input type="range" id="latIn" min="0" max="2000" step="50" value="0"></label>
+      <label class="chk"><input type="checkbox" id="cutIn"><span>Cortar el enlace<small>Prueba del watchdog: con mando en Remoto se activa la alarma de comunicación y los lazos mantienen la última consigna.</small></span></label>
+      <h3>Consola remota</h3>
+      <p class="hint">Abre esta misma página en otra pestaña del mismo navegador con <code>#remoto</code> al final de la dirección, o usa <a href="#remoto" target="_blank" rel="noopener">este enlace</a>.</p>
+      <div class="warnbox" id="bcNote" hidden>Este navegador no permite la comunicación entre pestañas: la consola remota no está disponible.</div>
+      <h3>Tópicos (estilo MQTT)</h3>
+      <ul class="topics"><li><code>caldera/tele</code> · telemetría cada 250 ms</li><li><code>PIC201/sp</code>, <code>PIC201/mode</code>, <code>PIC201/mv</code>, <code>PIC201/pid</code></li><li><code>LIC201/sp</code>, <code>LIC201/mode</code>, <code>LIC201/mv</code>, <code>LIC201/strat</code>, <code>LIC201/pid</code></li><li><code>B201/on</code>, <code>B201/off</code>, <code>B201/reset</code>, <code>P201/run</code>, <code>HV203/open</code>, <code>planta/estop</code>, <code>alarm/ack</code></li></ul>
+    </div>
+  </aside>
+
+  <section class="sheet" id="sheet" aria-label="Gráfica">
+    <div class="shead"><h2>Últimos 15 min de simulación</h2>
+      <div class="mtabs" id="mtabs"></div>
+      <div class="lg" id="lg"></div>
+      <button class="x" data-close="chart" aria-label="Cerrar">×</button></div>
+    <div class="fig" id="fig"><canvas id="chart"></canvas><div class="tip" id="tip" hidden></div></div>
+  </section>
+  <div class="toast" id="toast" role="status"></div>
+</main>
+<span id="probe" hidden></span>
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@9.35.0/babylon.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/babylonjs-loaders@9.35.0/babylonjs.loaders.min.js"></script>
+<script>
+{
+const REMOTE = location.hash === '#remoto';
+if (REMOTE) document.body.classList.add('remote');
+addEventListener('hashchange', () => location.reload());
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const fmt = (n, d = 0) => (+n).toLocaleString('es-CO', { minimumFractionDigits: d, maximumFractionDigits: d });
+const clock = () => new Date().toLocaleTimeString('es-CO', { hour12: false });
+const mmss = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(toast.h); toast.h = setTimeout(() => t.className = 'toast', 2800); }
+
+// ===================== Bus tipo MQTT entre pestañas =====================
+let bc = null;
+try { bc = new BroadcastChannel('caldera-b201-v1'); } catch (e) { bc = null; }
+const handlers = {};
+if (bc) bc.onmessage = e => { const m = e.data; if (m && handlers[m.type]) handlers[m.type](m); };
+const post = m => { if (bc) try { bc.postMessage(m); } catch (e) {} };
+
+// ===================== Modelo de la caldera pirotubular =====================
+// Caldera B-201 de 100 BHP: casco Ø1,6 m × 3,8 m, gas natural, vapor saturado a 8 barg.
+const BP = {
+  R: 0.8, L: 3.8, At: 0.536, hTop: 1.05, span: 0.40, C: 67000, Qmax: 1450,
+  Kd: 0.2245, pProc: 3.0, Fw: 0.75, pPump: 14, Tfw: 85, span_kgh: 2880,
+  psvSet: 10.3, psvReset: 9.8, pshh: 10.0, psh: 9.5, pRestart: 8.0, TS: 0.2, DT: 0.05
+};
+const STRAT_TUNE = { '1E': { kp: 6, ti: 600 }, '3E': { kp: 1.5, ti: 900 } };
+const BMS_NAME = { APAGADO: 'Apagado', PURGA: 'Prepurga', IGNICION: 'Encendido', BAJO: 'Fuego bajo', MODULANDO: 'Modulando', ESPERA: 'Espera por presión', BLOQUEO: 'Bloqueo' };
+const Tsat = pa => 42.6776 - 3892.7 / (Math.log(pa / 10) - 9.48654) - 273.15;
+const hfw = T => 4.19 * T * (1 + 0.0001 * (T - 100));
+const hfg = T => 2257 * Math.pow(Math.max(374 - T, 1) / 274, 0.38);
+const rhoW = T => 1000 - 0.0035 * (T - 4) * (T - 4);
+function segA(h) { const R = BP.R, d = R - h; return R * R * Math.acos(clamp(d / R, -1, 1)) - d * Math.sqrt(Math.max(2 * R * h - h * h, 0)); }
+const VTAB = []; for (let i = 0; i <= 1600; i++) { const h = i / 1000; VTAB.push(BP.L * (segA(h) - BP.At * clamp((h - 0.25) / 0.8, 0, 1))); }
+function hOfV(V) { let lo = 0, hi = 1600; if (V <= VTAB[0]) return 0; if (V >= VTAB[1600]) return 1.6;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (VTAB[m] < V) lo = m; else hi = m; }
+  return (lo + (V - VTAB[lo]) / (VTAB[hi] - VTAB[lo])) / 1000; }
+const chordAt = h => 2 * Math.sqrt(Math.max(2 * BP.R * h - h * h, 0));
+const levelPct = h => (h - BP.hTop) / BP.span * 100;
+const hOfPct = pct => BP.hTop + pct / 100 * BP.span;
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+
+function newBoiler() {
+  const p = 8.0, T = Tsat(p + 1.013);
+  return { t: 0, p, M: rhoW(T) * VTAB[Math.round(hOfPct(48) * 1000)], swell: 0, dpdt: 0, h: hOfPct(48), hApp: hOfPct(48), lPV_true: 48,
+    fr: 0.66, frCmd: 0.66, air: 0.66, flame: true, lv: 0.44, lvCmd: 44, pump: true, demand: 60,
+    bms: 'MODULANDO', bmsT: 0, enable: true, lockout: '', psv: false,
+    ms: 0, mfw: 0, mrel: 0, mleak: 0, Qabs: 0, stackT: 220, pPV: p, lPV: 50, fsPV: 0, fwPV: 0,
+    pic: { sp: 8.0, mode: 'AUTO', kp: 40, ti: 240, I: 66, out: 66 },
+    lic: { sp: 50, mode: 'AUTO', strat: '3E', kp: 1.5, ti: 900, I: 50, out: 50 },
+    fic: { kp: 0.8, ti: 10, I: 44, out: 44, sp: 0 },
+    auth: 'LOCAL', ctl: 0, smp: 0, devT: 0 };
+}
+const F0 = () => ({ freezeLT: false, flameFail: false, pumpTrip: false, stuck: false, fouling: false, leak: false });
+
+function stepBoiler(S, F, DT, ev) {
+  S.t += DT;
+  const pa = S.p + 1.013, T = Tsat(pa), rho = rhoW(T);
+  // ---- secuencia del quemador (BMS simplificado) ----
+  const lsll = S.lPV_true <= 10, firing = ['PURGA', 'IGNICION', 'BAJO', 'MODULANDO'];
+  S.bmsT += DT;
+  const lock = why => { if (S.bms !== 'BLOQUEO') { S.bms = 'BLOQUEO'; S.lockout = why; S.bmsT = 0; ev && ev('Quemador B-201 en BLOQUEO: ' + why); } };
+  if (firing.includes(S.bms) || S.bms === 'ESPERA') { if (lsll) lock('nivel muy bajo LSLL-201'); else if (S.p >= BP.pshh) lock('presión muy alta PSHH-201'); }
+  switch (S.bms) {
+    case 'APAGADO': if (S.enable && !lsll && S.p < BP.psh) { S.bms = 'PURGA'; S.bmsT = 0; ev && ev('B-201: inicia la prepurga de 30 s'); } break;
+    case 'PURGA': if (!S.enable) { S.bms = 'APAGADO'; break; } if (S.bmsT >= 30) { S.bms = 'IGNICION'; S.bmsT = 0; } break;
+    case 'IGNICION': if (!S.enable) { S.bms = 'APAGADO'; break; } if (S.bmsT >= 6) { if (F.flameFail) lock('falla de llama en el encendido'); else { S.bms = 'BAJO'; S.bmsT = 0; ev && ev('B-201: llama comprobada, fuego bajo'); } } break;
+    case 'BAJO': if (!S.enable) { S.bms = 'APAGADO'; break; } if (S.bmsT >= 15) { S.bms = 'MODULANDO'; S.bmsT = 0; S.pic.I = 25; } break;
+    case 'MODULANDO': if (!S.enable) { S.bms = 'APAGADO'; ev && ev('B-201 apagado'); break; }
+      if (F.flameFail) lock('pérdida de llama');
+      else if (S.p >= BP.psh) { S.bms = 'ESPERA'; S.bmsT = 0; ev && ev('PSH-201: presión en el límite de operación; el quemador se detiene y espera'); } break;
+    case 'ESPERA': if (!S.enable) { S.bms = 'APAGADO'; break; } if (S.p <= BP.pRestart) { S.bms = 'PURGA'; S.bmsT = 0; ev && ev('B-201: la presión bajó a 8 barg, reinicia con prepurga'); } break;
+  }
+  const flame = S.bms === 'IGNICION' ? S.bmsT > 2 && !F.flameFail : S.bms === 'BAJO' || S.bms === 'MODULANDO';
+  S.flame = flame;
+  S.frCmd = S.bms === 'IGNICION' ? 0.03 : S.bms === 'BAJO' ? 0.25 : S.bms === 'MODULANDO' ? clamp(S.pic.out / 100, 0.25, 1) : 0;
+  const rate = 0.02 * DT; S.fr += clamp(S.frCmd - S.fr, -rate * 2, rate);
+  if (!flame) S.fr = Math.min(S.fr, S.bms === 'IGNICION' ? 0.03 : 0);
+  S.air = S.bms === 'PURGA' ? 1 : flame ? Math.max(S.fr, 0.25) : 0;
+  // ---- controladores ----
+  S.ctl += DT; if (S.ctl >= BP.TS) { S.ctl -= BP.TS; controlBoiler(S, BP.TS); }
+  // ---- agua de alimentación ----
+  if (!F.stuck) S.lv += (S.lvCmd / 100 - S.lv) * DT / 3;
+  const pumpOn = S.pump && !F.pumpTrip;
+  S.mfw = pumpOn ? BP.Fw * S.lv * Math.sqrt(Math.max(BP.pPump - S.p, 0) / (BP.pPump - 8)) : 0;
+  // ---- vapor ----
+  S.ms = BP.Kd * (S.demand / 100) * Math.sqrt(Math.max(pa - BP.pProc, 0));
+  S.mleak = F.leak ? 0.06 * Math.sqrt(Math.max(S.p, 0) / 8) : 0;
+  if (S.p >= BP.psvSet) { if (!S.psv) ev && ev('PSV-201 abrió: descarga vapor a la atmósfera'); S.psv = true; }
+  if (S.psv && S.p <= BP.psvReset) { S.psv = false; ev && ev('PSV-201 cerró'); }
+  S.mrel = S.psv ? 0.9 * Math.sqrt(pa / 11) : 0;
+  const mout = S.ms + S.mleak + S.mrel;
+  // ---- energía: C·dp/dt = Q − m_v·h_fg − m_a·(h_f − h_a) − pérdidas ----
+  const eta = 0.86 - 0.05 * S.fr - (F.fouling ? 0.10 : 0);
+  S.Qabs = flame ? BP.Qmax * S.fr * eta : 0;
+  const dp = (S.Qabs - mout * hfg(T) - S.mfw * (hfw(T) - hfw(BP.Tfw)) - 10) / BP.C;
+  S.dpdt += (dp - S.dpdt) * DT / 2;
+  S.p = Math.max(S.p + dp * DT, -0.9);
+  // ---- masa y nivel ----
+  S.M = Math.max(S.M + (S.mfw - mout) * DT, 100);
+  S.h = hOfV(S.M / rho);
+  // esponjamiento (swell) y contracción (shrink): volumen de burbujas bajo la superficie
+  const sw = (flame ? 60 * S.fr * (9 / pa) : 0) - 9000 * S.dpdt - 15 * (S.mfw / BP.Fw);
+  S.swell += (clamp(sw, -30, 120) / 1000 - S.swell) * DT / 5;
+  S.hApp = S.h + S.swell; S.lPV_true = levelPct(S.hApp);
+  // ---- chimenea y mediciones ----
+  S.stackT += ((flame ? 160 + 90 * S.fr + (F.fouling ? 45 : 0) : 40) - S.stackT) * DT / 60;
+  S.pPV += (S.p + gauss() * 0.004 - S.pPV) * DT / 0.5;
+  if (!F.freezeLT) S.lPV += (S.lPV_true + gauss() * 0.6 - S.lPV) * DT / 1.0;
+  S.fsPV += (S.ms * 3600 * (1 + gauss() * 0.01) - S.fsPV) * DT / 1.0;
+  S.fwPV += (S.mfw * 3600 * (1 + gauss() * 0.005) - S.fwPV) * DT / 0.5;
+}
+function piStep(c, e, Ts, lo, hi) {
+  const v = c.kp * e + c.I, u = clamp(v, lo, hi);
+  if (c.ti > 0) c.I += c.kp * Ts / c.ti * e + Ts / Math.max(c.ti, 5) * (u - v);
+  return u;
+}
+function controlBoiler(S, Ts) {
+  const pc = S.pic, modulating = S.bms === 'MODULANDO';
+  if (pc.mode === 'AUTO' && modulating) pc.out = piStep(pc, pc.sp - S.pPV, Ts, 25, 100);
+  else if (!modulating) { pc.I = Math.max(25, S.fr * 100); if (pc.mode === 'AUTO') pc.out = pc.I; }
+  else pc.I = pc.out;
+  const lc = S.lic, fc = S.fic;
+  if (lc.mode === 'MAN') { lc.I = lc.strat === '3E' ? 50 : S.lvCmd; fc.I = S.lvCmd; lc.out = lc.I; fc.sp = S.fsPV / BP.span_kgh * 100; return; }
+  const e = lc.sp - S.lPV;
+  if (lc.strat === '1E') { lc.out = piStep(lc, e, Ts, 0, 100); S.lvCmd = lc.out; fc.I = S.lvCmd; }
+  else {
+    lc.out = piStep(lc, e, Ts, 0, 100);
+    fc.sp = clamp(S.fsPV / BP.span_kgh * 100 + (lc.out - 50), 0, 100);
+    fc.out = piStep(fc, fc.sp - S.fwPV / BP.span_kgh * 100, Ts, 0, 100);
+    S.lvCmd = fc.out;
+  }
+}
+
+// ===================== Estado de la simulación, alarmas y desempeño =====================
+const AL_DEF = {
+  LSLL: { tag: 'LSLL-201', txt: 'Nivel muy bajo: bloqueo del quemador', prio: 'Crítica' },
+  LSHH: { tag: 'LSHH-201', txt: 'Nivel muy alto: riesgo de arrastre de agua al vapor', prio: 'Crítica' },
+  LAL: { tag: 'LT-201', txt: 'Nivel bajo (≤ 25 %)', prio: 'Alta' },
+  LAH: { tag: 'LT-201', txt: 'Nivel alto (≥ 75 %)', prio: 'Alta' },
+  PSHH: { tag: 'PSHH-201', txt: 'Presión muy alta: bloqueo del quemador', prio: 'Crítica' },
+  PSV: { tag: 'PSV-201', txt: 'Válvula de seguridad descargando vapor', prio: 'Crítica' },
+  PAH: { tag: 'PT-201', txt: 'Presión alta (≥ 9,3 barg)', prio: 'Alta' },
+  PAL: { tag: 'PT-201', txt: 'Presión baja (≤ 6,5 barg)', prio: 'Media' },
+  BMS: { tag: 'B-201', txt: 'Quemador en bloqueo', prio: 'Crítica' },
+  PUMP: { tag: 'P-201', txt: 'Bomba de alimentación detenida con el quemador en servicio', prio: 'Alta' },
+  COM: { tag: 'MANDO', txt: 'Sin señal de la consola remota con mando en Remoto', prio: 'Alta' }
+};
+let S, F, AL, EV, HIST, K, paused = false, speed = 10;
+const pumpOnNow = () => S.pump && !F.pumpTrip;
+function logEv(txt, src) { EV.unshift({ time: clock(), txt: src === 'remoto' ? txt + ' (remoto)' : txt }); if (EV.length > 60) EV.pop(); }
+function setAlarm(id, cond) {
+  const a = AL[id];
+  if (cond && !a.active) { a.active = true; a.acked = false; a.tIn = clock(); logEv('Alarma ' + AL_DEF[id].tag + ': ' + AL_DEF[id].txt); }
+  else if (!cond && a.active) { a.active = false; logEv('Normalizada ' + AL_DEF[id].tag + ': ' + AL_DEF[id].txt); }
+}
+const newK = what => ({ t0: S ? S.t : 0, lMax: 0, pMax: 0, iae: 0, lastOut: S ? S.t : 0, what: what || '' });
+function resetPlant() {
+  S = newBoiler(); F = F0();
+  for (let i = 0; i < 3600 / BP.DT; i++) stepBoiler(S, F, BP.DT, null);   // una hora simulada para llegar al régimen
+  S.t = 0; S.smp = 0;
+  AL = {}; for (const id in AL_DEF) AL[id] = { active: false, acked: true, tIn: '' };
+  EV = []; HIST = []; K = newK('arranque');
+  $$('[data-fault]').forEach(c => c.checked = false);
+  logEv('Caldera B-201 en régimen: 8 barg, nivel 50 %, demanda de vapor 60 %, LIC-201 en 3 elementos', 'local');
+}
+function step(DT) {
+  stepBoiler(S, F, DT, m => logEv(m));
+  const l = S.lPV, p = S.pPV;
+  setAlarm('LSLL', S.lPV_true <= 10); setAlarm('LSHH', S.lPV_true >= 90);
+  setAlarm('LAL', AL.LAL.active ? l < 27 : l <= 25); setAlarm('LAH', AL.LAH.active ? l > 73 : l >= 75);
+  setAlarm('PSHH', S.p >= BP.pshh); setAlarm('PSV', S.psv);
+  setAlarm('PAH', AL.PAH.active ? p > 9.1 : p >= 9.3); setAlarm('PAL', AL.PAL.active ? p < 6.7 : p <= 6.5);
+  setAlarm('BMS', S.bms === 'BLOQUEO');
+  setAlarm('PUMP', !pumpOnNow() && S.enable && S.bms !== 'BLOQUEO' && S.bms !== 'APAGADO');
+  const ld = Math.abs(l - S.lic.sp), pd = Math.abs(p - S.pic.sp);
+  if (ld > K.lMax) K.lMax = ld; if (pd > K.pMax) K.pMax = pd; K.iae += pd * DT;
+  if (ld > 3 || pd > 0.15) K.lastOut = S.t;
+  S.smp += DT;
+  if (S.smp >= 0.5) { S.smp = 0; HIST.push({ t: S.t, p, psp: S.pic.sp, l, lsp: S.lic.sp, fs: S.fsPV, fw: S.fwPV, fr: S.fr * 100, lv: S.lv * 100, mv: S.lvCmd }); if (HIST.length > 2000) HIST.shift(); }
+}
+const sampleV = v => ({ t: v.t, p: v.p, psp: v.pic.sp, l: v.l, lsp: v.lic.sp, fs: v.fs, fw: v.fw, fr: v.fr * 100, lv: v.lv * 100, mv: v.lvCmd });
+const kpiView = () => ({ lMax: K.lMax, pMax: K.pMax, iae: K.iae, rec: S.t - K.lastOut > 60 ? K.lastOut - K.t0 : null, what: K.what });
+function snap() {
+  return { t: S.t, p: S.pPV, pTrue: S.p, l: S.lPV, lTrue: S.lPV_true, h: S.h, hApp: S.hApp, swell: S.swell,
+    fs: S.fsPV, fw: S.fwPV, ms: S.ms, mfw: S.mfw, mrel: S.mrel, mleak: S.mleak, fr: S.fr, air: S.air, flame: S.flame,
+    bms: S.bms, bmsT: S.bmsT, lockout: S.lockout, enable: S.enable, lv: S.lv, lvCmd: S.lvCmd, pump: S.pump, pumpOn: pumpOnNow(),
+    demand: S.demand, stackT: S.stackT, psv: S.psv, leak: F.leak,
+    pic: { sp: S.pic.sp, mode: S.pic.mode, kp: S.pic.kp, ti: S.pic.ti, out: S.pic.out },
+    lic: { sp: S.lic.sp, mode: S.lic.mode, strat: S.lic.strat, kp: S.lic.kp, ti: S.lic.ti, out: S.lic.out },
+    fic: { sp: S.fic.sp, out: S.fic.out }, auth: S.auth, kpi: kpiView(), paused, speed,
+    alarms: Object.keys(AL).filter(id => AL[id].active || !AL[id].acked).map(id => ({ id, ...AL_DEF[id], ...AL[id] })), events: EV.slice(0, 25) };
+}
+
+// ===================== Comandos (mismos tópicos local y remoto) =====================
+function licBumpless() { const lc = S.lic, e = lc.sp - S.lPV;
+  if (lc.strat === '3E') { lc.I = 50 - lc.kp * e; const fsP = S.fsPV / BP.span_kgh * 100; S.fic.I = S.lvCmd - S.fic.kp * (fsP - S.fwPV / BP.span_kgh * 100); }
+  else lc.I = S.lvCmd - lc.kp * e; }
+function picBumpless() { const pc = S.pic; pc.I = pc.out - pc.kp * (pc.sp - S.pPV); }
+function applyCmd(topic, value, src) {
+  if (topic === 'alarm/ack') { const ids = value === 'all' ? Object.keys(AL) : [value]; let n = 0; ids.forEach(id => { if (AL[id] && !AL[id].acked) { AL[id].acked = true; n++; } }); if (n) logEv('Reconocidas ' + n + ' alarma(s)', src); return; }
+  if (topic === 'mando/auth') { if (src !== 'local' || !['LOCAL', 'REMOTO'].includes(value) || value === S.auth) return; S.auth = value; logEv('Mando transferido a ' + value, src); return; }
+  const estopLocal = topic === 'planta/estop' && src === 'local';
+  if (!estopLocal && (src === 'local') !== (S.auth === 'LOCAL')) { if (src === 'remoto') logEv('Comando remoto rechazado (' + topic + '): el mando está en LOCAL'); return; }
+  const num = (v, a, b) => { const x = +v; return isFinite(x) ? clamp(x, a, b) : null; };
+  switch (topic) {
+    case 'LIC201/sp': { const v = num(value, 30, 70); if (v === null || v === S.lic.sp) return; K = newK('consigna de nivel'); S.lic.sp = v; if (S.lic.mode === 'AUTO') licBumpless(); logEv('SP de LIC-201 → ' + fmt(v, 1) + ' %', src); break; }
+    case 'LIC201/mode': { if (!['MAN', 'AUTO'].includes(value) || value === S.lic.mode) return; S.lic.mode = value; if (value === 'AUTO') licBumpless(); logEv('LIC-201 en ' + value, src); break; }
+    case 'LIC201/mv': { if (S.lic.mode !== 'MAN') return; const v = num(value, 0, 100); if (v !== null) S.lvCmd = v; break; }
+    case 'LIC201/strat': { if (!['1E', '3E'].includes(value) || value === S.lic.strat) return; S.lic.strat = value; Object.assign(S.lic, STRAT_TUNE[value]); if (S.lic.mode === 'AUTO') licBumpless(); K = newK('cambio a ' + (value === '3E' ? '3 elementos' : '1 elemento'));
+      logEv('LIC-201 pasa a ' + (value === '3E' ? '3 elementos' : '1 elemento') + ' (Kp ' + S.lic.kp + ', Ti ' + S.lic.ti + ' s)', src); break; }
+    case 'LIC201/pid': { const o = value || {}; if (![o.kp, o.ti].every(x => isFinite(+x)) || +o.kp < 0 || +o.kp > 30 || +o.ti < 0 || +o.ti > 3000) return; S.lic.kp = +o.kp; S.lic.ti = +o.ti; if (S.lic.mode === 'AUTO') licBumpless(); logEv('Sintonía LIC-201: Kp ' + S.lic.kp + ', Ti ' + S.lic.ti + ' s', src); break; }
+    case 'PIC201/sp': { const v = num(value, 4, 9.4); if (v === null || v === S.pic.sp) return; K = newK('consigna de presión'); S.pic.sp = Math.round(v * 100) / 100; if (S.pic.mode === 'AUTO') picBumpless(); logEv('SP de PIC-201 → ' + fmt(S.pic.sp, 2) + ' barg', src); break; }
+    case 'PIC201/mode': { if (!['MAN', 'AUTO'].includes(value) || value === S.pic.mode) return; S.pic.mode = value; if (value === 'AUTO') picBumpless(); logEv('PIC-201 en ' + value, src); break; }
+    case 'PIC201/mv': { if (S.pic.mode !== 'MAN') return; const v = num(value, 25, 100); if (v !== null) S.pic.out = v; break; }
+    case 'PIC201/pid': { const o = value || {}; if (![o.kp, o.ti].every(x => isFinite(+x)) || +o.kp < 0 || +o.kp > 200 || +o.ti < 0 || +o.ti > 3000) return; S.pic.kp = +o.kp; S.pic.ti = +o.ti; if (S.pic.mode === 'AUTO') picBumpless(); logEv('Sintonía PIC-201: Kp ' + S.pic.kp + ' %/bar, Ti ' + S.pic.ti + ' s', src); break; }
+    case 'B201/on': { if (S.enable) return; if (S.bms === 'BLOQUEO') { logEv('Encendido rechazado: el quemador está en bloqueo; rearme primero', src); return; } S.enable = true; logEv('Quemador B-201 habilitado', src); break; }
+    case 'B201/off': { if (!S.enable) return; S.enable = false; logEv('Quemador B-201 apagado por el operador', src); break; }
+    case 'B201/reset': { if (S.bms !== 'BLOQUEO') return;
+      if (S.lPV_true <= 12) { logEv('Rearme rechazado: el nivel sigue por debajo de LSLL-201', src); return; }
+      if (S.p >= BP.pshh - 0.3) { logEv('Rearme rechazado: la presión sigue muy alta', src); return; }
+      S.bms = 'APAGADO'; S.lockout = ''; S.bmsT = 0; logEv('Bloqueo de B-201 rearmado' + (S.enable ? '; reinicia con prepurga' : ''), src); break; }
+    case 'P201/run': { const on = !!value; if (on === S.pump) return; S.pump = on; logEv('Bomba P-201 ' + (on ? 'arrancada' : 'parada'), src); break; }
+    case 'HV203/open': { const v = num(value, 0, 100); if (v === null) return; const r = Math.round(v); if (r === S.demand) return; K = newK('demanda ' + S.demand + ' → ' + r + ' %'); S.demand = r; logEv('Demanda de vapor HV-203 → ' + r + ' %', src); break; }
+    case 'planta/estop': { S.enable = false; if (S.bms !== 'BLOQUEO') { S.bms = 'APAGADO'; S.bmsT = 0; } logEv('PARO DE EMERGENCIA: quemador B-201 apagado', src); break; }
+  }
+}
+
+// ===================== Enlace simulado =====================
+let latency = 0, linkCut = false, tele = null, teleAt = 0, remHist = [], lastHb = 0;
+const viaLink = fn => { if (linkCut) return; latency ? setTimeout(fn, latency) : fn(); };
+if (!REMOTE) {
+  handlers.cmd = m => viaLink(() => applyCmd(m.topic, m.value, 'remoto'));
+  handlers.hb = () => viaLink(() => { lastHb = performance.now(); });
+} else {
+  handlers.tele = m => { tele = m.st; teleAt = performance.now();
+    const last = remHist[remHist.length - 1];
+    if (last && tele.t < last.t - 1) remHist = [];
+    if (!last || tele.t > last.t + 0.45) { remHist.push(sampleV(tele)); if (remHist.length > 2000) remHist.shift(); } };
+}
+function cmd(topic, value) { if (REMOTE) post({ type: 'cmd', topic, value }); else applyCmd(topic, value, 'local'); }
+const view = () => REMOTE ? tele : snap();
+const linkOk = () => !REMOTE || (tele && performance.now() - teleAt < 2500);
+const canOperate = v => !!v && (REMOTE ? (v.auth === 'REMOTO' && linkOk()) : v.auth === 'LOCAL');
+
+// ===================== Paneles =====================
+const TITLES = { levelbot: 'Levelbot · asistente de la caldera', nivel: 'Nivel del agua · LIC-201', quemador: 'Quemador y presión · PIC-201', proceso: 'Vapor y agua de alimentación', alarmas: 'Alarmas y eventos', instructor: 'Instructor', enlace: 'Mando y enlace remoto' };
+function setPressed() {
+  const r = $('#drRight').classList.contains('open') ? $('#drRight').dataset.pane : null;
+  $$('.tabs button').forEach(b => { const k = b.dataset.open; b.setAttribute('aria-pressed', k === 'chart' ? $('#sheet').classList.contains('open') : k === r); });
+}
+function openPanel(k, force) {
+  if (k === 'chart') { $('#sheet').classList.toggle('open'); drawChart(); }
+  else {
+    const d = $('#drRight'), same = d.classList.contains('open') && d.dataset.pane === k;
+    if (same && !force) d.classList.remove('open');
+    else { d.dataset.pane = k; d.classList.add('open'); $('#drTitle').textContent = TITLES[k]; $$('.pane[data-pane]').forEach(p => p.hidden = p.dataset.pane !== k); }
+  }
+  setPressed(); if (window.syncBubbleRef) window.syncBubbleRef();
+}
+$$('.tabs button').forEach(b => b.onclick = () => openPanel(b.dataset.open));
+$$('[data-close]').forEach(b => b.onclick = () => { (b.dataset.close === 'chart' ? $('#sheet') : $('#drRight')).classList.remove('open'); setPressed(); if (window.syncBubbleRef) window.syncBubbleRef(); });
+addEventListener('keydown', e => { if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'g' || e.key === 'G') openPanel('chart');
+  if (e.key === 'Escape') { $$('.drawer,.sheet').forEach(x => x.classList.remove('open')); setPressed(); if (window.syncBubbleRef) window.syncBubbleRef(); } });
+
+// ===================== Controles =====================
+const setIf = (el, v) => { if (document.activeElement !== el && String(el.value) !== String(v)) el.value = v; };
+const pair = (rng, numEl, topic, lo, hi, live) => {
+  $(rng).oninput = () => { $(numEl).value = $(rng).value; if (live) cmd(topic, +$(rng).value); };
+  $(rng).onchange = () => { cmd(topic, +$(rng).value); $(rng).blur(); };
+  $(numEl).onchange = () => { const v = clamp(+$(numEl).value || 0, lo, hi); $(numEl).value = v; $(rng).value = v; cmd(topic, v); };
+};
+pair('#lspIn', '#lspN', 'LIC201/sp', 30, 70); pair('#lmvIn', '#lmvN', 'LIC201/mv', 0, 100, true);
+pair('#pspIn', '#pspN', 'PIC201/sp', 4, 9.4); pair('#pmvIn', '#pmvN', 'PIC201/mv', 25, 100, true);
+pair('#demIn', '#demN', 'HV203/open', 0, 100);
+$$('[data-auth]').forEach(b => b.onclick = () => cmd('mando/auth', b.dataset.auth));
+$$('[data-strat]').forEach(b => b.onclick = () => cmd('LIC201/strat', b.dataset.strat));
+$$('[data-lmode]').forEach(b => b.onclick = () => cmd('LIC201/mode', b.dataset.lmode));
+$$('[data-pmode]').forEach(b => b.onclick = () => cmd('PIC201/mode', b.dataset.pmode));
+$$('[data-dem]').forEach(b => b.onclick = () => cmd('HV203/open', +b.dataset.dem));
+$('#bOn').onclick = () => cmd('B201/on'); $('#bOff').onclick = () => cmd('B201/off'); $('#bReset').onclick = () => cmd('B201/reset');
+$('#estop').onclick = () => { cmd('planta/estop', true); toast('Paro de emergencia enviado', true); };
+$('#pumpOn').onclick = () => cmd('P201/run', true); $('#pumpOff').onclick = () => cmd('P201/run', false);
+$('#ackAll').onclick = () => cmd('alarm/ack', 'all');
+$('#alBody').onclick = e => { const b = e.target.closest('[data-ack]'); if (b) cmd('alarm/ack', b.dataset.ack); };
+const tuneBtn = (btn, kpEl, tiEl, err, topic, kpMax) => {
+  [kpEl, tiEl].forEach(s => $(s).oninput = () => $(err).hidden = true);
+  $(btn).onclick = () => { const kp = parseFloat($(kpEl).value), ti = parseFloat($(tiEl).value); let msg = '';
+    if (!isFinite(kp) || kp < 0 || kp > kpMax) msg = 'Kp debe estar entre 0 y ' + kpMax + '.'; else if (!isFinite(ti) || ti < 0 || ti > 3000) msg = 'Ti debe estar entre 0 y 3000 s.';
+    $(err).textContent = msg; $(err).hidden = !msg; if (!msg) { cmd(topic, { kp, ti }); toast('Sintonía aplicada'); document.activeElement.blur(); } };
+};
+tuneBtn('#lApply', '#lkpIn', '#ltiIn', '#lErr', 'LIC201/pid', 30);
+tuneBtn('#pApply', '#pkpIn', '#ptiIn', '#pErr', 'PIC201/pid', 200);
+
+// ===================== Render de la interfaz =====================
+let prevAl = new Set(), firstRender = true;
+const kgh = x => fmt(x, 0);
+function renderUI() {
+  const v = view(), ok = linkOk();
+  if (REMOTE) {
+    $('#banner').hidden = !!(v && ok);
+    $('#banner').textContent = !v ? 'Sin telemetría de la caldera. Abre la caldera en otra pestaña de este mismo navegador (la misma dirección, sin #remoto).' : 'Se perdió la telemetría de la caldera. Los valores mostrados están congelados.';
+    $('#chipLink').innerHTML = `<i class="dot ${ok ? 'on' : 'err'}"></i>${ok ? 'Caldera en línea' : 'Sin telemetría'}`;
+  }
+  if (!v) { $$('.pane:not([data-pane=levelbot]) button,.pane:not([data-pane=levelbot]) input').forEach(e => e.disabled = true); return; }
+  const can = canOperate(v);
+  // lectura principal
+  $('#roP').textContent = fmt(v.p, 2); $('#roL').textContent = fmt(v.l, 1);
+  $('#roLvl').style.width = clamp(v.l, 0, 100) + '%'; $('#roSpMk').style.left = v.lic.sp + '%';
+  $('#roFs').textContent = kgh(v.fs); $('#mFs').style.width = clamp(v.fs / BP.span_kgh * 100, 0, 100) + '%';
+  $('#roFw').textContent = kgh(v.fw); $('#mFw').style.width = clamp(v.fw / BP.span_kgh * 100, 0, 100) + '%';
+  $('#roFr').textContent = fmt(v.fr * 100, 0); $('#mFr').style.width = v.fr * 100 + '%';
+  $('#roLv').textContent = fmt(v.lv * 100, 0); $('#roDem').textContent = v.demand; $('#roSt').textContent = fmt(v.stackT, 0);
+  const b = $('#roBadge'), crit = v.alarms.some(a => a.active && a.prio === 'Crítica');
+  if (v.bms === 'BLOQUEO') { b.className = 'badge flt'; b.textContent = '⚠ Quemador en bloqueo: ' + v.lockout; }
+  else if (crit) { b.className = 'badge flt'; b.textContent = '⚠ Alarma crítica activa'; }
+  else if (v.bms === 'MODULANDO' && Math.abs(v.p - v.pic.sp) < 0.15 && Math.abs(v.l - v.lic.sp) < 3) { b.className = 'badge run'; b.textContent = '● Modulando · en consigna'; }
+  else if (v.bms === 'MODULANDO') { b.className = 'badge lim'; b.textContent = '◆ Modulando · corrigiendo'; }
+  else if (v.bms === 'APAGADO') { b.className = 'badge'; b.textContent = '■ Quemador apagado'; }
+  else { b.className = 'badge lim'; b.textContent = '◆ ' + BMS_NAME[v.bms] + (['PURGA', 'IGNICION', 'BAJO'].includes(v.bms) ? ' · ' + Math.floor(v.bmsT) + ' s' : ''); }
+  // chips
+  $('#chipAuth').innerHTML = `<i class="dot ${v.auth === 'LOCAL' ? 'on' : 'warn'}"></i>Mando ${v.auth === 'LOCAL' ? 'local' : 'remoto'}`;
+  $('#chipBms').innerHTML = `<i class="dot ${v.flame ? 'on' : v.bms === 'BLOQUEO' ? 'err' : ''}"></i>B-201 ${BMS_NAME[v.bms].toLowerCase()}`;
+  $('#chipTime').textContent = 't ' + mmss(v.t) + ' · ×' + v.speed + (v.paused ? ' · pausa' : '');
+  if (!REMOTE) { const age = performance.now() - lastHb, conn = lastHb && age < 3000;
+    $('#chipRemote').innerHTML = `<i class="dot ${conn ? 'on' : lastHb ? 'err' : ''}"></i>Consola remota ${conn ? 'conectada' : lastHb ? 'sin señal' : 'sin conectar'}`; }
+  const authTxt = can ? '' : REMOTE ? (ok ? 'Solo lectura: el mando está en Local. Pídelo en la caldera (panel Enlace).' : 'Solo lectura: sin enlace con la caldera.') : 'Mando cedido a la consola remota. Pásalo a Local en el panel Enlace.';
+  $$('.authHint').forEach(e => { e.textContent = authTxt; e.hidden = !authTxt; });
+  // ---- nivel ----
+  const lc = v.lic;
+  $$('[data-strat]').forEach(x => { x.setAttribute('aria-pressed', x.dataset.strat === lc.strat); x.disabled = !can; });
+  $$('[data-lmode]').forEach(x => { x.setAttribute('aria-pressed', x.dataset.lmode === lc.mode); x.disabled = !can; });
+  $('#stratHint').textContent = lc.strat === '3E' ? 'Tres elementos: el caudal de vapor (FT-201) se suma como prealimentación, el nivel solo corrige y FIC-202 ajusta LV-201 hasta que el agua iguale al vapor. Así LV-201 abre en cuanto sube la demanda, aunque el nivel se esponje.'
+    : 'Un elemento: LIC-201 mueve LV-201 solo con el nivel. Ante un aumento de demanda el nivel se esponja (swell), el controlador cierra el agua justo cuando más se necesita y luego el nivel cae.';
+  setIf($('#lspIn'), lc.sp); setIf($('#lspN'), lc.sp); $('#lspIn').disabled = $('#lspN').disabled = !can;
+  if (lc.mode !== 'MAN' || document.activeElement !== $('#lmvIn')) setIf($('#lmvIn'), +v.lvCmd.toFixed(1));
+  if (lc.mode !== 'MAN') setIf($('#lmvN'), +v.lvCmd.toFixed(1));
+  $('#lmvIn').disabled = $('#lmvN').disabled = !can || lc.mode !== 'MAN';
+  setIf($('#lkpIn'), lc.kp); setIf($('#ltiIn'), lc.ti); $$('#lApply,#lkpIn,#ltiIn').forEach(e => e.disabled = !can);
+  $('#ficSp').textContent = lc.strat === '3E' && lc.mode === 'AUTO' ? kgh(v.fic.sp / 100 * BP.span_kgh) + ' kg/h' : '—';
+  $('#ficPv').textContent = kgh(v.fw) + ' kg/h'; $('#ficOut').textContent = fmt(v.lvCmd, 1) + ' %';
+  $('#licOut').textContent = fmt(lc.out, 1) + ' %'; $('#ficFs').textContent = kgh(v.fs) + ' kg/h';
+  const k = v.kpi;
+  $('#kL').textContent = '±' + fmt(k.lMax, 1) + ' %'; $('#kP').textContent = '±' + fmt(k.pMax, 2) + ' bar';
+  $('#kR').textContent = k.rec !== null ? mmss(k.rec) : 'en curso'; $('#kWhat').textContent = k.what ? 'Desde: ' + k.what : '';
+  // ---- quemador y presión ----
+  $('#bmsTxt').textContent = BMS_NAME[v.bms] + (v.bms === 'BLOQUEO' ? ' · ' + v.lockout : '');
+  $('#bmsTxt').style.color = v.bms === 'BLOQUEO' ? 'var(--crit)' : '';
+  const order = ['PURGA', 'IGNICION', 'BAJO', 'MODULANDO'], idx = order.indexOf(v.bms);
+  $$('#seqList li').forEach((li, i) => { li.className = idx === i ? 'now' : idx > i ? 'done' : ''; });
+  $('#bOn').disabled = !can || v.enable || v.bms === 'BLOQUEO'; $('#bOff').disabled = !can || !v.enable; $('#bReset').disabled = !can || v.bms !== 'BLOQUEO';
+  $('#estop').disabled = REMOTE ? !can : false;
+  $('#bmsHint').textContent = v.bms === 'BLOQUEO' ? 'Corrige la causa (' + v.lockout + ') y pulsa Rearmar. Si el quemador está habilitado, reinicia con una nueva prepurga.'
+    : v.bms === 'ESPERA' ? 'La presión llegó a PSH-201 (9,5 barg). El quemador espera a que baje a 8,0 barg y reinicia solo. Pasa cuando la demanda es menor que el fuego mínimo (25 %).'
+    : !v.enable ? 'Quemador deshabilitado: sin fuego la presión cae y el nivel se contrae.' : 'Fuego real ' + fmt(v.fr * 100, 0) + ' % · aire ' + fmt(v.air * 100, 0) + ' % · chimenea ' + fmt(v.stackT, 0) + ' °C';
+  const pc = v.pic;
+  $$('[data-pmode]').forEach(x => { x.setAttribute('aria-pressed', x.dataset.pmode === pc.mode); x.disabled = !can; });
+  setIf($('#pspIn'), pc.sp); setIf($('#pspN'), pc.sp); $('#pspIn').disabled = $('#pspN').disabled = !can;
+  if (pc.mode !== 'MAN' || document.activeElement !== $('#pmvIn')) setIf($('#pmvIn'), +pc.out.toFixed(1));
+  if (pc.mode !== 'MAN') setIf($('#pmvN'), +pc.out.toFixed(1));
+  $('#pmvIn').disabled = $('#pmvN').disabled = !can || pc.mode !== 'MAN';
+  setIf($('#pkpIn'), pc.kp); setIf($('#ptiIn'), pc.ti); $$('#pApply,#pkpIn,#ptiIn').forEach(e => e.disabled = !can);
+  // ---- proceso ----
+  setIf($('#demIn'), v.demand); setIf($('#demN'), v.demand); $$('#demIn,#demN,[data-dem]').forEach(e => e.disabled = !can);
+  $('#pumpTxt').textContent = v.pumpOn ? 'En marcha' : v.pump ? 'Disparada' : 'Parada'; $('#pumpTxt').style.color = v.pump && !v.pumpOn ? 'var(--crit)' : '';
+  $('#pumpOn').disabled = !can || v.pump; $('#pumpOff').disabled = !can || !v.pump;
+  const sw = (id, on, txtOn) => { $('#' + id).textContent = on ? txtOn : 'Normal'; $('#' + id + 'd').className = 'dot ' + (on ? 'err' : 'on'); };
+  sw('swLL', v.lTrue <= 10, 'Activo'); sw('swHH', v.lTrue >= 90, 'Activo'); sw('swPH', v.pTrue >= BP.pshh, 'Activo'); sw('swPSV', v.psv, 'Descargando');
+  $('#balTxt').textContent = kgh(v.fw - v.fs) + ' kg/h';
+  if (!REMOTE) $$('[data-auth]').forEach(x => x.setAttribute('aria-pressed', x.dataset.auth === v.auth));
+  // ---- alarmas ----
+  const rows = v.alarms, unack = rows.filter(a => !a.acked);
+  $('#alCnt').hidden = !rows.length; $('#alCnt').textContent = rows.length; $('#alEmpty').hidden = rows.length > 0;
+  $('#alBody').innerHTML = rows.map(a => `<tr class="${a.active ? 'act' : ''} ${a.acked ? '' : 'unack'}"><td>${esc(a.tIn)}</td><td><b>${esc(a.tag)}</b> <span class="prio-${esc(a.prio)}">${esc(a.prio)}</span><small>${esc(a.txt)}</small></td><td>${a.active ? (a.acked ? 'Activa, reconocida' : 'Activa') : 'Normalizada'}</td><td>${a.acked ? '' : `<button data-ack="${esc(a.id)}">ACK</button>`}</td></tr>`).join('');
+  $('#ackAll').disabled = !unack.length || (REMOTE && !ok);
+  $('#events').innerHTML = v.events.map(e => `<li><time>${esc(e.time)}</time><span>${esc(e.txt)}</span></li>`).join('');
+  const top = rows.find(a => a.active && !a.acked) || rows.find(a => a.active) || rows.find(a => !a.acked);
+  const st = $('#alStrip'); st.hidden = !top;
+  if (top) { st.className = 'alstrip' + (top.acked ? ' acked' : ''); st.innerHTML = `<b>${esc(top.tag)}</b><span>${esc(top.txt)}${rows.length > 1 ? ` · +${rows.length - 1}` : ''}</span>`; }
+  const actNow = new Set(rows.filter(a => a.active).map(a => a.id));
+  if (!firstRender) for (const id of actNow) if (!prevAl.has(id)) { const a = rows.find(x => x.id === id); toast('Alarma ' + a.tag + ': ' + a.txt, true); }
+  prevAl = actNow; firstRender = false;
+  if ($('#sheet').classList.contains('open')) drawChart();
+  if (window._tags) window._tags(v);
+}
+$('#alStrip').onclick = () => openPanel('alarmas', true);
+
+// ===================== Gráfica =====================
+const MEAS = {
+  presion: { n: 'Presión', u: 'barg', s: [['p', 'PT-201'], ['psp', 'SP PIC-201']], d: 2, fix: [5, 11], refs: [[9.5, 'PSH 9,5'], [10.3, 'PSV 10,3']] },
+  nivel: { n: 'Nivel', u: '%', s: [['l', 'LT-201'], ['lsp', 'SP LIC-201']], d: 1, fix: [0, 100], refs: [[75, 'LAH'], [25, 'LAL'], [10, 'LSLL']] },
+  caudal: { n: 'Vapor y agua', u: 'kg/h', s: [['fs', 'Vapor FT-201'], ['fw', 'Agua FT-202']], d: 0 },
+  fuego: { n: 'Fuego y LV-201', u: '%', s: [['fr', 'Fuego B-201'], ['lv', 'Posición LV-201']], d: 0, fix: [0, 100] }
+};
+let meas = 'nivel', hover = null;
+$('#mtabs').innerHTML = Object.entries(MEAS).map(([k, m]) => `<button data-m="${k}" aria-pressed="${k === meas}">${m.n}</button>`).join('');
+$$('#mtabs button').forEach(b => b.onclick = () => { meas = b.dataset.m; $$('#mtabs button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawChart(); });
+const probe = $('#probe');
+const col = v => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
+const cv = $('#chart');
+cv.onpointermove = e => { const r = cv.getBoundingClientRect(); hover = e.clientX - r.left; drawChart(); };
+cv.onpointerleave = () => { hover = null; $('#tip').hidden = true; drawChart(); };
+function niceTicks(lo, hi, n) { const span = hi - lo || 1, st = Math.pow(10, Math.floor(Math.log10(span / n))), e = span / n / st, step = (e > 5 ? 10 : e > 2 ? 5 : e > 1 ? 2 : 1) * st;
+  const a = Math.floor(lo / step) * step, out = []; for (let x = a; x <= hi + step * 0.5; x += step) out.push(+x.toFixed(6)); return out; }
+function drawChart() {
+  const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+  const dpr = devicePixelRatio || 1; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const m = MEAS[meas], c1 = col('--s1'), c2 = col('--s2'), ink2 = col('--ink2'), grid = col('--grid'), axis = col('--axis'), muted = col('--muted'), crit = col('--crit');
+  $('#lg').innerHTML = m.s.map((s, i) => `<span><i style="border-color:${i ? c2 : c1};${i ? 'border-top-style:dashed' : ''}"></i>${s[1]}</span>`).join('');
+  const hist = REMOTE ? remHist : HIST, WIN = 900;
+  const narrow = W < 520, L = narrow ? 40 : 52, R = narrow ? 10 : 96, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
+  const now = hist.length ? hist[hist.length - 1].t : 0, t0 = now - WIN, data = hist.filter(h => h.t >= t0);
+  let lo, hi;
+  if (m.fix) [lo, hi] = m.fix; else { lo = 0; hi = 500; for (const h of data) for (const [k2] of m.s) hi = Math.max(hi, h[k2]); }
+  const ticks = niceTicks(lo, hi, narrow ? 3 : 4); hi = Math.max(hi, ticks[ticks.length - 1]); lo = Math.min(lo, ticks[0]);
+  const X = t => L + (t - t0) / WIN * pw, Y = val => T + ph - (val - lo) / (hi - lo) * ph;
+  g.font = '12px Inter, sans-serif'; g.textBaseline = 'middle';
+  for (const tk of ticks) { const y = Math.round(Y(tk)) + 0.5; g.strokeStyle = tk === lo ? axis : grid; g.lineWidth = 1; g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke(); g.fillStyle = muted; g.textAlign = 'right'; g.fillText(fmt(tk, m.d > 1 && hi - lo < 20 ? 0 : 0), L - 8, y); }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let s2 = 0; s2 <= WIN; s2 += narrow ? 450 : 300) g.fillText(s2 === WIN ? 'ahora' : `−${(WIN - s2) / 60} min`, X(t0 + s2), T + ph + 6);
+  (m.refs || []).forEach(([val, lab]) => { const y = Math.round(Y(val)) + 0.5; g.setLineDash([2, 4]); g.strokeStyle = crit; g.globalAlpha = .7; g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; g.fillStyle = crit; g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(lab, L + 4, y - 3); });
+  m.s.forEach(([k2], i) => {
+    if (!data.length) return;
+    g.strokeStyle = i ? c2 : c1; g.lineWidth = 2; g.lineJoin = 'round'; g.setLineDash(i ? [6, 4] : []); g.beginPath();
+    data.forEach((h, j) => j ? g.lineTo(X(h.t), Y(clamp(h[k2], lo, hi))) : g.moveTo(X(h.t), Y(clamp(h[k2], lo, hi)))); g.stroke(); g.setLineDash([]);
+    if (!narrow) { const h = data[data.length - 1]; g.fillStyle = ink2; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(`${fmt(h[k2], m.d)} ${m.u}`, L + pw + 8, clamp(Y(h[k2]) + (i ? 9 : -9), T + 6, T + ph - 6)); }
+  });
+  const tip = $('#tip');
+  if (hover != null && data.length && hover >= L && hover <= L + pw) {
+    const t = t0 + (hover - L) / pw * WIN; let best = data[0]; for (const h of data) if (Math.abs(h.t - t) < Math.abs(best.t - t)) best = h;
+    const x = Math.round(X(best.t)) + 0.5; g.strokeStyle = axis; g.lineWidth = 1; g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + ph); g.stroke();
+    m.s.forEach(([k2], i) => { g.fillStyle = i ? c2 : c1; g.beginPath(); g.arc(x, Y(clamp(best[k2], lo, hi)), 4.5, 0, 7); g.fill(); g.strokeStyle = col('--panel'); g.lineWidth = 2; g.stroke(); });
+    tip.hidden = false; tip.innerHTML = `t ${mmss(best.t)}<br>` + m.s.map(([k2, lab]) => `${lab}: <b>${fmt(best[k2], m.d)} ${m.u}</b>`).join('<br>');
+    const tw = tip.offsetWidth; tip.style.left = (x + 12 + tw > W ? x - tw - 12 : x + 12) + 'px'; tip.style.top = '8px';
+  } else tip.hidden = true;
+}
+new ResizeObserver(() => drawChart()).observe($('#fig'));
+
+// ===================== Levelbot: asistente con IA =====================
+const store = { get(k, d) { try { const v = localStorage.getItem('calderabot.' + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('calderabot.' + k, v); } catch (e) {} } };
+// En GitHub Codespaces (o con servidor.py) la página usa los reenvíos del propio servidor: sin CORS ni puertos públicos.
+const VIA_PROXY = /\.app\.github\.dev$|\.githubpreview\.dev$/.test(location.hostname);
+const ECO_DEFAULT_URL = VIA_PROXY ? '/openai/v1/chat/completions' : 'https://api.interactivia.space/v1/chat/completions';
+const OL_DEFAULT_URL = VIA_PROXY ? '/ollama' : 'http://localhost:11434';
+const ECO = { hist: [], busy: false, voice: store.get('voice', '1') === '1', rec: null, bubbleT: null };
+const ECO_SYSTEM = [
+  'Eres Levelbot, el robot asistente del gemelo digital de la caldera B-201 de la Institución Universitaria Pascual Bravo (Medellín).',
+  'Hablas siempre en español, con tono cercano y técnico. Responde breve: máximo 4 frases, salvo que te pidan detalle. No uses emojis, ni markdown, ni listas con viñetas: tu texto se lee en voz alta.',
+  'Basa tus respuestas en el mensaje "ESTADO ACTUAL DE LA CALDERA" que recibes en cada turno. No inventes valores; si un dato no está, dilo.',
+  'La instalación: B-201 es una caldera pirotubular horizontal de 100 BHP a gas natural, casco de 1,6 m de diámetro y 3,8 m de largo, con hogar y dos pasos de tubos de humo; produce vapor saturado a 8 barg (máximo unos 1700 kg/h). TK-201 es el tanque de agua de alimentación a 85 °C. P-201 es la bomba multietapa de alimentación. LV-201 es la válvula de control neumática del agua de alimentación y FT-202 mide ese caudal. LT-201 es un transmisor de presión diferencial de nivel (0 % = tope de los tubos, 100 % = 400 mm más arriba, nivel normal 50 %); LG-201 es el indicador de vidrio. PT-201 mide la presión y PI-201 es el manómetro. FT-201 es un medidor vórtex del vapor. MSV-201 es la válvula principal de vapor. HV-203 representa la demanda de vapor de la planta y es la perturbación. PSV-201 es la válvula de seguridad tarada a 10,3 barg. TT-203 mide la temperatura de chimenea. TC-201 es el tablero con HMI, selector Local/Remoto y paro de emergencia.',
+  'Control: PIC-201 regula la presión moviendo el fuego del quemador entre 25 % (fuego mínimo) y 100 %. LIC-201 regula el nivel con LV-201 en dos estrategias: 1 elemento (solo nivel, Kp 6, Ti 600 s) o 3 elementos (el caudal de vapor FT-201 entra como prealimentación, el nivel corrige con Kp 1,5 y Ti 900 s, y el lazo de caudal FIC-202 hace que el agua iguale al vapor). Al subir la demanda baja la presión, aparecen más burbujas y el nivel medido sube momentáneamente (esponjamiento o swell); al bajar la demanda ocurre lo contrario (contracción o shrink). Por eso el control de 1 elemento cierra el agua justo cuando más se necesita y el de 3 elementos responde mejor.',
+  'Quemador B-201: secuencia de prepurga de 30 s, encendido con piloto, fuego bajo 15 s y modulación. PSH-201 (9,5 barg) lo detiene y lo reinicia solo al bajar a 8,0 barg, lo que pasa cuando la demanda es menor que el fuego mínimo. Bloqueos que exigen rearme manual: LSLL-201 (nivel 10 %), PSHH-201 (10,0 barg) y falla de llama. LSHH-201 (90 %) alarma por riesgo de arrastre de agua.',
+  'Para diagnosticar fallas razona con los datos: compara el agua (FT-202) con el vapor (FT-201) y con la tendencia del nivel; la orden de LV-201 con su posición real; la temperatura de chimenea con el fuego (si sube mucho a igual fuego puede haber incrustación). No afirmes que existe una falla que no puedas deducir.',
+  'Acciones: solo si el usuario te pide explícitamente cambiar algo, añade al final una línea por acción con este formato exacto: <accion>{"topic":"HV203/open","value":80}</accion>. Tópicos permitidos: HV203/open (demanda 0 a 100), PIC201/sp (4 a 9,4 barg), PIC201/mode ("MAN" o "AUTO"), PIC201/mv (fuego 25 a 100, solo en MAN), PIC201/pid ({"kp":40,"ti":240}), LIC201/sp (30 a 70), LIC201/mode ("MAN" o "AUTO"), LIC201/mv (0 a 100, solo en MAN), LIC201/strat ("1E" o "3E"), LIC201/pid ({"kp":1.5,"ti":900}), B201/on, B201/off, B201/reset (true), P201/run (true o false), alarm/ack ("all"), planta/estop (true). El usuario confirmará cada acción antes de ejecutarla, así que en el texto describe lo que propones y por qué. Nunca propongas acciones por iniciativa propia.'
+].join('\n');
+const ACTS = {
+  'HV203/open': { ok: v => isFinite(+v) && +v >= 0 && +v <= 100 ? Math.round(+v) : null, d: v => 'Llevar la demanda de vapor HV-203 a ' + v + ' %' },
+  'PIC201/sp': { ok: v => isFinite(+v) && +v >= 4 && +v <= 9.4 ? +v : null, d: v => 'Cambiar la consigna de presión PIC-201 a ' + fmt(v, 2) + ' barg' },
+  'PIC201/mode': { ok: v => { const m = String(v).toUpperCase(); return ['MAN', 'AUTO'].includes(m) ? m : null; }, d: v => 'Pasar PIC-201 a ' + (v === 'MAN' ? 'manual' : 'automático') },
+  'PIC201/mv': { ok: v => isFinite(+v) && +v >= 25 && +v <= 100 ? +v : null, d: v => 'Fijar el fuego del quemador en ' + fmt(v, 0) + ' %' },
+  'PIC201/pid': { ok: v => v && isFinite(+v.kp) && isFinite(+v.ti) && +v.kp >= 0 && +v.kp <= 200 && +v.ti >= 0 && +v.ti <= 3000 ? { kp: +v.kp, ti: +v.ti } : null, d: v => 'Sintonizar PIC-201 con Kp ' + v.kp + ' %/bar y Ti ' + v.ti + ' s' },
+  'LIC201/sp': { ok: v => isFinite(+v) && +v >= 30 && +v <= 70 ? +v : null, d: v => 'Cambiar la consigna de nivel LIC-201 a ' + fmt(v, 1) + ' %' },
+  'LIC201/mode': { ok: v => { const m = String(v).toUpperCase(); return ['MAN', 'AUTO'].includes(m) ? m : null; }, d: v => 'Pasar LIC-201 a ' + (v === 'MAN' ? 'manual' : 'automático') },
+  'LIC201/mv': { ok: v => isFinite(+v) && +v >= 0 && +v <= 100 ? +v : null, d: v => 'Fijar LV-201 en ' + fmt(v, 0) + ' % (manual)' },
+  'LIC201/strat': { ok: v => { const m = String(v).toUpperCase().replace(/[^13E]/g, ''); return m === '1E' || m === '3E' ? m : null; }, d: v => 'Cambiar el control de nivel a ' + (v === '3E' ? '3 elementos' : '1 elemento') },
+  'LIC201/pid': { ok: v => v && isFinite(+v.kp) && isFinite(+v.ti) && +v.kp >= 0 && +v.kp <= 30 && +v.ti >= 0 && +v.ti <= 3000 ? { kp: +v.kp, ti: +v.ti } : null, d: v => 'Sintonizar LIC-201 con Kp ' + v.kp + ' y Ti ' + v.ti + ' s' },
+  'B201/on': { ok: () => true, d: () => 'Habilitar el quemador B-201' },
+  'B201/off': { ok: () => true, d: () => 'Apagar el quemador B-201' },
+  'B201/reset': { ok: () => true, d: () => 'Rearmar el bloqueo del quemador B-201' },
+  'P201/run': { ok: v => v === true || v === 'true' || v === 1 ? true : v === false || v === 'false' || v === 0 ? false : null, d: v => v ? 'Arrancar la bomba P-201' : 'Parar la bomba P-201' },
+  'alarm/ack': { ok: () => 'all', d: () => 'Reconocer todas las alarmas' },
+  'planta/estop': { ok: () => true, d: () => 'Paro de emergencia: apagar el quemador B-201' }
+};
+const TAGRX = /\b(?:LT|LG|LV|FT|PT|PI|PIC|LIC|FIC|PSV|PSH|PSHH|LSLL|LSHH|HV|TT|TK|TC|MSV|P|B)-2\d\d\b/g;
+const f1 = (x, d = 1) => (+x).toFixed(d);
+function plantContext() {
+  const v = view(); if (!v) return 'ESTADO ACTUAL DE LA CALDERA: sin telemetría.';
+  const H = REMOTE ? remHist : HIST;
+  const at = s => { for (let i = H.length - 1; i >= 0; i--) if (H[i].t <= v.t - s) return H[i]; return null; };
+  const h60 = at(60), h300 = at(300);
+  let bal = 'Aún no hay historial suficiente para estimar tendencias.';
+  if (h60 && v.t - h60.t > 20) {
+    const dl = (v.l - h60.l) / (v.t - h60.t), area = chordAt(clamp(v.h, 0.3, 1.55)) * BP.L, acc = dl / 100 * BP.span * area * rhoW(Tsat(v.p + 1.013)) * 3600;
+    bal = 'En el último minuto el nivel cambió ' + f1(dl * 60, 2) + ' %/min (unos ' + f1(acc, 0) + ' kg/h de acumulación aparente, distorsionada por el esponjamiento). Agua FT-202 menos vapor FT-201 = ' + f1(v.fw - v.fs, 0) + ' kg/h.';
+  }
+  const al = v.alarms.length ? v.alarms.map(a => a.tag + ' ' + a.txt + ' [' + (a.active ? 'activa' : 'normalizada') + (a.acked ? ', reconocida' : ', sin reconocer') + ']').join('; ') : 'ninguna';
+  const k = v.kpi;
+  return ['ESTADO ACTUAL DE LA CALDERA (tiempo de simulación ' + mmss(v.t) + ', velocidad x' + v.speed + (v.paused ? ', en pausa' : '') + '):',
+    '- PT-201 presión: ' + f1(v.p, 2) + ' barg. PIC-201: modo ' + v.pic.mode + ', SP ' + f1(v.pic.sp, 2) + ' barg, salida ' + f1(v.pic.out) + ' %, Kp ' + v.pic.kp + ' %/bar, Ti ' + v.pic.ti + ' s',
+    '- Quemador B-201: ' + BMS_NAME[v.bms] + (v.bms === 'BLOQUEO' ? ' (' + v.lockout + ')' : '') + (v.enable ? ', habilitado' : ', deshabilitado') + '; fuego real ' + f1(v.fr * 100, 0) + ' %; llama ' + (v.flame ? 'presente' : 'apagada'),
+    '- LT-201 nivel: ' + f1(v.l) + ' %. LIC-201: modo ' + v.lic.mode + ', estrategia ' + (v.lic.strat === '3E' ? '3 elementos' : '1 elemento') + ', SP ' + f1(v.lic.sp) + ' %, salida ' + f1(v.lic.out) + ' %, Kp ' + v.lic.kp + ', Ti ' + v.lic.ti + ' s' + (v.lic.strat === '3E' ? '; SP de FIC-202 ' + f1(v.fic.sp / 100 * BP.span_kgh, 0) + ' kg/h' : ''),
+    '- LV-201: orden ' + f1(v.lvCmd) + ' %, posición real ' + f1(v.lv * 100) + ' %. P-201: ' + (v.pumpOn ? 'en marcha' : v.pump ? 'disparada' : 'parada'),
+    '- FT-201 vapor: ' + f1(v.fs, 0) + ' kg/h; FT-202 agua: ' + f1(v.fw, 0) + ' kg/h; demanda HV-203: ' + v.demand + ' %',
+    '- TT-203 chimenea: ' + f1(v.stackT, 0) + ' °C; PSV-201 ' + (v.psv ? 'DESCARGANDO' : 'cerrada'),
+    '- Mando: ' + v.auth + (REMOTE ? ' (la pregunta viene de la consola remota)' : ''),
+    '- Alarmas: ' + al,
+    '- Presión hace 5 min: ' + (h300 ? f1(h300.p, 2) + ' barg' : 'sin dato') + ', hace 1 min: ' + (h60 ? f1(h60.p, 2) + ' barg' : 'sin dato') + '. Nivel hace 5 min: ' + (h300 ? f1(h300.l) + ' %' : 'sin dato') + ', hace 1 min: ' + (h60 ? f1(h60.l) + ' %' : 'sin dato') + '. ' + bal,
+    '- Desde la última perturbación (' + (k.what || 'sin registro') + '): desviación máxima de nivel ' + f1(k.lMax) + ' %, de presión ' + f1(k.pMax, 2) + ' bar, recuperación ' + (k.rec == null ? 'en curso' : mmss(k.rec)) + '.'
+  ].join('\n');
+}
+function parseReply(text) {
+  const acts = [];
+  const say = String(text).replace(/<accion>([\s\S]*?)<\/accion>/gi, (m, js) => {
+    try { const o = JSON.parse(js.trim()), A = ACTS[o.topic]; if (A) { const val = A.ok(o.value); if (val !== null && val !== undefined) acts.push({ topic: o.topic, value: val, desc: A.d(val) }); } } catch (e) {}
+    return '';
+  }).replace(/\*\*|__|`/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  return { say, acts };
+}
+const chatLog = $('#chatLog');
+function chatAdd(kind, html) { const d = document.createElement('div'); d.className = 'msg ' + kind; d.innerHTML = html; chatLog.appendChild(d); chatLog.scrollTop = chatLog.scrollHeight; return d; }
+const who = n => '<span class="who">' + n + '</span>';
+function addActCard(a) {
+  const el = document.createElement('div'); el.className = 'act';
+  el.innerHTML = '<b></b><button class="ok" type="button">Ejecutar</button><button type="button">Descartar</button>';
+  el.querySelector('b').textContent = 'Acción propuesta: ' + a.desc;
+  const [ok, no] = el.querySelectorAll('button');
+  const close = t => { el.classList.add('done'); el.querySelector('b').textContent = t; ok.remove(); no.remove(); };
+  ok.onclick = () => {
+    const v = view(); const free = a.topic === 'alarm/ack' || (a.topic === 'planta/estop' && !REMOTE);
+    if (!free && !canOperate(v)) { toast(REMOTE ? 'No tienes el mando: pídelo en la planta' : 'El mando está en Remoto: pásalo a Local en Enlace', true); return; }
+    cmd(a.topic, a.value); if (!REMOTE) logEv('Levelbot ejecutó, con confirmación del usuario: ' + a.desc);
+    close('Ejecutado: ' + a.desc); toast('Levelbot: ' + a.desc);
+  };
+  no.onclick = () => close('Descartado: ' + a.desc);
+  chatLog.appendChild(el); chatLog.scrollTop = chatLog.scrollHeight;
+}
+const levelbotOpen = () => $('#drRight').classList.contains('open') && $('#drRight').dataset.pane === 'levelbot';
+function syncBubble() { $('#ecoBubble').hidden = !(ECO.bubbleOn && levelbotOpen()); }
+window.syncBubbleRef = syncBubble;
+function showBubble(text, thinking, ms) {
+  const b = $('#ecoBubble'); clearTimeout(ECO.bubbleT);
+  if (!text && !thinking) { ECO.bubbleOn = false; syncBubble(); return; }
+  const t = String(text || ''); b.innerHTML = '<b>Levelbot</b>' + (thinking ? '<span class="dots"><i></i><i></i><i></i></span>' : esc(t.length > 240 ? t.slice(0, 237) + '…' : t));
+  ECO.bubbleOn = true; syncBubble(); if (!thinking) ECO.bubbleT = setTimeout(() => { if (!window.speechSynthesis || !speechSynthesis.speaking) { ECO.bubbleOn = false; syncBubble(); } }, ms || Math.max(9000, t.length * 70));
+}
+$('#ecoBubble').onclick = () => openPanel('levelbot', true);
+function explainErr(e) {
+  const m = String(e && e.message || e);
+  if (PROV() === 'ollama') {
+    if (/Failed to fetch|NetworkError|Load failed|CSP|blocked/i.test(m)) return 'No pude contactar Ollama en ' + olBase() + '. Revisa que esté corriendo (ollama serve), que acepte este origen (OLLAMA_ORIGINS="*") y, si la página está en https, que el navegador permita llamar a localhost.';
+    if (/not found|pull/i.test(m)) return 'Ollama no tiene el modelo ' + olModel() + '. Descárgalo con: ollama pull ' + olModel();
+    return 'Ollama respondió con un error: ' + m;
+  }
+  if (/Failed to fetch|NetworkError|Load failed|CSP|blocked/i.test(m)) return 'No pude contactar el endpoint. Causas habituales: la página se abrió como archivo local o dentro de claude.ai (el navegador bloquea conexiones externas), el servidor no permite CORS para este origen o no hay internet.';
+  return 'El servidor respondió con un error: ' + m;
+}
+const PROV = () => store.get('prov', 'openai');
+const olBase = () => ($('#olUrl').value.trim() || OL_DEFAULT_URL).replace(/\/+$/, '').replace(/\/(api|v1).*$/, '');
+const olModel = () => $('#olModel').value || store.get('olModel', 'gemma3:4b');
+const engineName = () => PROV() === 'ollama' ? olModel() + ' · local' : $('#ecoModel').value + ' · nube';
+async function callApi(messages) {
+  const local = PROV() === 'ollama', ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), local ? 120000 : 45000);
+  try {
+    let res;
+    if (local) {
+      res = await fetch(olBase() + '/api/chat', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: olModel(), messages, stream: false, keep_alive: '15m', options: { temperature: +$('#ecoTemp').value || 0.4, num_ctx: +$('#olCtx').value || 8192 } }) });
+    } else {
+      const key = $('#ecoKey').value.trim();
+      res = await fetch($('#ecoUrl').value.trim() || ECO_DEFAULT_URL, { method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (key || 'dummy-key-for-backend') },
+        body: JSON.stringify({ model: $('#ecoModel').value, messages, temperature: +$('#ecoTemp').value || 0.4, use_rag: $('#ecoRag').checked }) });
+    }
+    if (!res.ok) { let d = res.status + ' ' + res.statusText; try { const j = await res.json(); d = (j.error && (j.error.message || j.error)) || j.detail || d; } catch (e) {} throw new Error(typeof d === 'string' ? d : JSON.stringify(d)); }
+    const j = await res.json();
+    const c = j && j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : j && j.message && j.message.content ? j.message.content : typeof (j && j.response) === 'string' ? j.response : null;
+    if (!c) throw new Error('respuesta vacía o con un formato desconocido');
+    return c;
+  } finally { clearTimeout(to); }
+}
+async function askLevelbot(text) {
+  text = String(text || '').trim(); if (!text || ECO.busy) return;
+  ECO.busy = true; $('#chatErr').hidden = true; $('#sendBtn').disabled = true; stopSpeak();
+  chatAdd('user', who('Tú') + esc(text));
+  const wait = chatAdd('bot', who('Levelbot') + '<span class="dots"><i></i><i></i><i></i></span>');
+  window._eco && window._eco.state('thinking'); showBubble('', true);
+  const eng = engineName();
+  const messages = PROV() === 'ollama'
+    ? [{ role: 'system', content: ECO_SYSTEM }, ...ECO.hist.slice(-6), { role: 'user', content: plantContext() + '\n\nPregunta del usuario: ' + text }]
+    : [{ role: 'system', content: ECO_SYSTEM }, ...ECO.hist.slice(-10), { role: 'system', content: plantContext() }, { role: 'user', content: text }];
+  try {
+    const content = await callApi(messages);
+    const { say, acts } = parseReply(content);
+    ECO.hist.push({ role: 'user', content: text }, { role: 'assistant', content }); if (ECO.hist.length > 20) ECO.hist.splice(0, ECO.hist.length - 20);
+    wait.innerHTML = who('Levelbot · ' + esc(eng)) + esc(say || 'Listo.');
+    if (acts.length) { if ($('#ecoActs').checked) acts.forEach(addActCard); else chatAdd('err', 'Levelbot propuso ' + acts.length + ' acción(es), pero las acciones están desactivadas en la configuración.'); }
+    const tags = [...new Set((say.match(TAGRX) || []))]; if (tags.length && window._eco) window._eco.highlight(tags);
+    showBubble(say); speak(say);
+  } catch (e) {
+    wait.remove(); const msg = e && e.name === 'AbortError' ? 'Levelbot tardó demasiado en responder (' + (PROV() === 'ollama' ? '120' : '45') + ' s).' : explainErr(e);
+    chatAdd('err', esc(msg)); window._eco && window._eco.state('idle'); showBubble('No pude conectarme con mi servidor. Revisa la conexión en el panel Levelbot.', false, 6000);
+  } finally { ECO.busy = false; $('#sendBtn').disabled = false; }
+}
+// --- voz (síntesis) ---
+let voices = [];
+const voiceScore = v => (/natural|neural|online|multilingual/i.test(v.name) ? 10 : 0) + (/es-(CO|MX|US|419)/i.test(v.lang) ? 3 : 0) + (v.localService ? 0 : 1);
+function loadVoices() {
+  if (!window.speechSynthesis) { $('#ecoVoice').innerHTML = '<option value="">Sin síntesis de voz en este navegador</option>'; return; }
+  voices = speechSynthesis.getVoices().filter(v => /^es/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a));
+  const sel = store.get('voiceName', '');
+  $('#ecoVoice').innerHTML = '<option value="">Automática (la mejor voz en español)</option>' + voices.map(v => '<option value="' + esc(v.name) + '">' + esc(v.name.replace(/^Microsoft\s+/i, '') + ' (' + v.lang + ')') + '</option>').join('');
+  $('#ecoVoice').value = voices.some(v => v.name === sel) ? sel : '';
+}
+if (window.speechSynthesis) { loadVoices(); speechSynthesis.addEventListener('voiceschanged', loadVoices); setTimeout(loadVoices, 700); } else loadVoices();
+let talkTimer = null;
+function speak(text) {
+  const clean = String(text).replace(TAGRX, m => m.replace('-', ' ')).replace(/[<>*_#`]/g, '').trim();
+  const fin = () => { window._eco && window._eco.state('idle'); clearTimeout(ECO.bubbleT); ECO.bubbleT = setTimeout(() => { ECO.bubbleOn = false; syncBubble(); }, 8000); };
+  window._eco && window._eco.state('talking'); clearTimeout(talkTimer);
+  if (!ECO.voice || !window.speechSynthesis || !clean) { talkTimer = setTimeout(fin, Math.min(9000, 1200 + clean.length * 45)); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(clean); u.lang = 'es-CO'; u.rate = +$('#ecoRate').value || 1;
+  const v = voices.find(x => x.name === $('#ecoVoice').value) || voices[0]; if (v) { u.voice = v; u.lang = v.lang; }
+  u.onend = fin; u.onerror = fin;
+  speechSynthesis.speak(u);
+  talkTimer = setTimeout(() => { if (!speechSynthesis.speaking) fin(); }, 4000);
+}
+function stopSpeak() { clearTimeout(talkTimer); try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) {} window._eco && window._eco.state('idle'); }
+// --- dictado (reconocimiento de voz) ---
+$('#micBtn').onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast('Este navegador no permite dictado por voz (prueba Chrome o Edge)', true); return; }
+  if (ECO.rec) { ECO.rec.stop(); return; }
+  stopSpeak();
+  const r = new SR(); ECO.rec = r; r.lang = 'es-CO'; r.interimResults = true; r.continuous = false; let said = '';
+  r.onstart = () => $('#micBtn').classList.add('rec');
+  r.onresult = e => { said = [...e.results].map(x => x[0].transcript).join('').trim(); $('#chatIn').value = said; };
+  r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') toast('Dictado no disponible: ' + e.error, true); };
+  r.onend = () => { $('#micBtn').classList.remove('rec'); ECO.rec = null; if (said) { $('#chatIn').value = ''; askLevelbot(said); } };
+  try { r.start(); } catch (e) { ECO.rec = null; toast('No se pudo iniciar el micrófono', true); }
+};
+// --- configuración persistente ---
+$('#ecoUrl').value = store.get('url', ECO_DEFAULT_URL);
+$('#olUrl').value = store.get('olUrl', OL_DEFAULT_URL);
+$('#olCtx').value = store.get('olCtx', '8192');
+function setProv(p) {
+  store.set('prov', p);
+  $$('[data-prov]').forEach(b => b.setAttribute('aria-pressed', b.dataset.prov === p));
+  $('.prov-openai').hidden = p !== 'openai'; $('.prov-ollama').hidden = p !== 'ollama'; $('.prov-ollama-quick').hidden = p !== 'ollama';
+  if (p === 'ollama' && !OL.loaded && !OL.loading) loadOllamaModels(true);
+  $('#provHint').textContent = p === 'ollama' ? 'Responde ' + olModel() + ' en tu equipo con Ollama (' + olBase() + '). La primera respuesta tarda más mientras carga el modelo.' : 'Responde ' + $('#ecoModel').value + ' a través de ' + ($('#ecoUrl').value.startsWith('/') ? 'api.interactivia.space (reenviado por el servidor)' : 'api.interactivia.space') + '.';
+  $('#apiMsg').textContent = '';
+}
+$$('[data-prov]').forEach(b => b.onclick = () => { if (PROV() !== b.dataset.prov) { setProv(b.dataset.prov); toast('Motor de Levelbot: ' + engineName()); } });
+const OL = { loaded: false, loading: false };
+const gb = b => b ? (b / 1e9).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' GB' : '';
+function fillModels(list) {
+  const saved = store.get('olModel', 'gemma3:4b'), sel = $('#olModel'), names = list.map(m => m.name);
+  if (!names.length) list = [{ name: saved, unknown: true }];
+  sel.innerHTML = list.map(m => { const d = m.details || {}, info = m.unknown ? '' : [d.parameter_size, d.quantization_level, gb(m.size)].filter(Boolean).join(' · ');
+    return '<option value="' + esc(m.name) + '">' + esc(m.name) + (info ? ' — ' + esc(info) : '') + '</option>'; }).join('');
+  const pick = names.includes(saved) ? saved : names.includes('gemma3:4b') ? 'gemma3:4b' : names[0] || saved;
+  sel.value = pick; if (pick !== saved) store.set('olModel', pick);
+}
+async function loadOllamaModels(silent) {
+  OL.loading = true; $('#olFetch').disabled = true;
+  if (!$('#olModel').options.length) fillModels([]);
+  if (!silent) { $('#apiMsg').className = 'hint'; $('#apiMsg').textContent = 'Consultando modelos de Ollama…'; }
+  try {
+    const r = await fetch(olBase() + '/api/tags'); if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
+    const models = ((await r.json()).models || []).filter(m => !/embed/i.test(m.name)).sort((a, b) => a.name.localeCompare(b.name));
+    fillModels(models); OL.loaded = true; setProv(PROV());
+    const msg = models.length ? models.length + ' modelos disponibles en ' + olBase() + '.' : 'Ollama no tiene modelos de chat descargados. Usa, por ejemplo: ollama pull gemma3:4b';
+    if (!silent || !models.length) { $('#apiMsg').className = models.length ? 'hint' : 'hint bad'; $('#apiMsg').textContent = msg; }
+    if (!silent) toast(msg, !models.length);
+  } catch (e) {
+    fillModels([]); const msg = 'No pude listar los modelos: ' + explainErr(e);
+    $('#apiMsg').className = 'hint bad'; $('#apiMsg').textContent = msg; if (!silent) toast('No pude conectar con Ollama', true);
+    $('#provHint').textContent = 'No encuentro Ollama en ' + olBase() + '. Revisa que esté corriendo y pulsa «Actualizar lista».';
+  } finally { OL.loading = false; $('#olFetch').disabled = false; }
+}
+$('#olFetch').onclick = () => loadOllamaModels(false);
+$('#olModel').addEventListener('change', () => { store.set('olModel', $('#olModel').value); setProv(PROV()); toast('Modelo local: ' + $('#olModel').value); });
+$('#olUrl').addEventListener('change', () => { OL.loaded = false; if (PROV() === 'ollama') loadOllamaModels(false); });
+$('#ecoModel').value = store.get('model', 'gpt-4o-mini');
+$('#ecoTemp').value = store.get('temp', '0.4');
+$('#ecoRag').checked = store.get('rag', '0') === '1';
+$('#ecoKey').value = store.get('key', '');
+$('#ecoActs').checked = store.get('acts', '1') === '1';
+$('#ecoRate').value = store.get('rate', '1'); $('#rateOut').textContent = fmt(+$('#ecoRate').value, 2);
+[['ecoUrl', 'url'], ['ecoModel', 'model'], ['ecoTemp', 'temp'], ['ecoKey', 'key'], ['ecoVoice', 'voiceName'], ['olUrl', 'olUrl'], ['olCtx', 'olCtx']].forEach(([id, k]) => $('#' + id).addEventListener('change', () => { store.set(k, $('#' + id).value); setProv(PROV()); }));
+setProv(PROV());
+$('#ecoRag').onchange = () => store.set('rag', $('#ecoRag').checked ? '1' : '0');
+$('#ecoActs').onchange = () => store.set('acts', $('#ecoActs').checked ? '1' : '0');
+$('#ecoRate').oninput = () => { $('#rateOut').textContent = fmt(+$('#ecoRate').value, 2); store.set('rate', $('#ecoRate').value); };
+const setVoiceBtn = () => { $('#voiceBtn').setAttribute('aria-pressed', ECO.voice); $('#voiceBtn').textContent = ECO.voice ? 'Voz activada' : 'Voz desactivada'; };
+setVoiceBtn();
+$('#voiceBtn').onclick = () => { ECO.voice = !ECO.voice; store.set('voice', ECO.voice ? '1' : '0'); setVoiceBtn(); if (!ECO.voice) stopSpeak(); };
+$('#stopBtn').onclick = () => { stopSpeak(); showBubble(''); };
+$('#clearChat').onclick = () => { ECO.hist = []; chatLog.innerHTML = ''; greet(); };
+$('#testVoice').onclick = () => { const was = ECO.voice; ECO.voice = true; speak('Hola, soy Levelbot. Así sueno con esta voz.'); ECO.voice = was; };
+$('#testApi').onclick = async () => {
+  $('#apiMsg').textContent = 'Probando…'; $('#apiMsg').className = 'hint';
+  try { const c = await callApi([{ role: 'system', content: 'Responde únicamente con la palabra OK.' }, { role: 'user', content: 'ping' }]); $('#apiMsg').textContent = 'Conexión correcta con ' + engineName() + '. Respuesta: ' + c.slice(0, 80); }
+  catch (e) { $('#apiMsg').textContent = e && e.name === 'AbortError' ? 'Sin respuesta a tiempo.' : explainErr(e); $('#apiMsg').className = 'hint bad'; }
+};
+$('#chatForm').onsubmit = e => { e.preventDefault(); const t = $('#chatIn').value; $('#chatIn').value = ''; askLevelbot(t); };
+const SUGS = ['¿Cómo está la caldera ahora?', 'Explícame el control de 3 elementos', '¿Qué es el esponjamiento (swell)?', '¿Por qué se apagó el quemador?', 'Sube la demanda de vapor a 80 %', 'Cambia el nivel a 1 elemento'];
+$('#sugs').innerHTML = SUGS.map((t, i) => '<button type="button" data-s="' + i + '">' + esc(t) + '</button>').join('');
+$('#sugs').onclick = e => { const b = e.target.closest('[data-s]'); if (b) askLevelbot(SUGS[+b.dataset.s]); };
+function greet() { chatAdd('bot', who('Levelbot') + 'Hola, soy Levelbot. Leo en vivo la presión, el nivel, los caudales de vapor y agua, el quemador y las alarmas de la caldera B-201. Pregúntame lo que quieras o pídeme un cambio y te lo propongo para que lo confirmes.'); }
+greet();
+
+// ===================== Arranque =====================
+if (REMOTE) {
+  post({ type: 'hb' }); setInterval(() => post({ type: 'hb' }), 1000);
+} else {
+  resetPlant();
+  if (!bc) $('#bcNote').hidden = false;
+  $('#speed').onchange = () => speed = +$('#speed').value;
+  $('#bPause').onclick = () => { paused = !paused; $('#bPause').setAttribute('aria-pressed', paused); $('#bPause').textContent = paused ? 'Reanudar' : 'Pausar'; };
+  $('#resetBtn').onclick = () => { resetPlant(); toast('Caldera reiniciada'); };
+  $('#latIn').oninput = () => { latency = +$('#latIn').value; $('#latOut').textContent = latency + ' ms'; };
+  $('#cutIn').onchange = () => { linkCut = $('#cutIn').checked; logEv(linkCut ? 'Enlace remoto cortado (prueba)' : 'Enlace remoto restablecido'); };
+  $$('[data-fault]').forEach(c => c.onchange = () => { F[c.dataset.fault] = c.checked; logEv((c.checked ? 'Instructor activó: ' : 'Instructor retiró: ') + c.parentElement.querySelector('span').firstChild.textContent.trim()); });
+  setInterval(() => { setAlarm('COM', S.auth === 'REMOTO' && (!lastHb || performance.now() - lastHb > 3000)); }, 250);
+  setInterval(() => { const st = snap(); viaLink(() => post({ type: 'tele', st })); }, 250);
+}
+setInterval(renderUI, 200);
+renderUI();
+
+// ============================== ESCENA 3D (PBR) ==============================
+let simAcc = 0;
+const simAdvance = dt => { if (REMOTE || paused) return; simAcc += dt * speed; let n = Math.min(4000, Math.floor(simAcc / BP.DT)); simAcc -= n * BP.DT; if (simAcc > 1) simAcc = 0; while (n-- > 0) step(BP.DT); };
+let engine = null;
+try { if (!window.BABYLON) throw new Error('sin Babylon'); initScene(); }
+catch (e) {
+  $('#banner').hidden = false; $('#banner').textContent = 'No se pudo iniciar la escena 3D (' + e.message + '). La simulación y los paneles siguen funcionando.';
+  let last = performance.now(); setInterval(() => { const n = performance.now(); simAdvance(Math.min(0.25, (n - last) / 1000)); last = n; }, 50);
+}
+
+function initScene() {
+const B = BABYLON, V3 = (x, y, z) => new B.Vector3(x, y, z), C3 = h => B.Color3.FromHexString(h);
+const canvas = $('#c3d');
+engine = new B.Engine(canvas, true, { stencil: true, antialias: true, preserveDrawingBuffer: false }, false);
+engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio || 1, 1.5));
+const scene = new B.Scene(engine);
+scene.clearColor = new B.Color4(0.55, 0.58, 0.6, 1);
+const cam = new B.ArcRotateCamera('cam', -2.12, 1.2, 9.6, V3(-0.2, 1.35, 0), scene);
+cam.attachControl(canvas, true); cam.lowerRadiusLimit = 0.5; cam.upperRadiusLimit = 15; cam.wheelDeltaPercentage = 0.02; cam.pinchDeltaPercentage = 0.004;
+cam.minZ = 0.01; cam.maxZ = 90; cam.fov = 0.62; cam.upperBetaLimit = 1.55; cam.panningSensibility = 700; cam.lowerAlphaLimit = -3.0; cam.upperAlphaLimit = -0.15;
+const NARROW = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.05;
+if (NARROW) { cam.fovMode = B.Camera.FOVMODE_HORIZONTAL_FIXED; cam.fov = 1.05; cam.target = V3(-0.3, 1.3, 0); cam.radius = 8.5; }
+
+// --- entorno: nave industrial pintada en canvas (sin recursos remotos) ---
+function envFace(face) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  if (face === 'py') { g.fillStyle = '#5a5f64'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#6e7378'; g.lineWidth = 4;
+    for (let i = 0; i < 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); }
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) { g.fillStyle = '#ffffff'; g.shadowColor = '#fff6e8'; g.shadowBlur = 18; g.fillRect(28 + k * 60, 30 + r * 60, 26, 10); }
+  } else if (face === 'ny') { const gr = g.createRadialGradient(128, 128, 10, 128, 128, 180); gr.addColorStop(0, '#8a8f8b'); gr.addColorStop(1, '#5d625f'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
+  else { const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#6a7076'); gr.addColorStop(0.12, '#b4bbc0'); gr.addColorStop(0.55, '#d3d8db'); gr.addColorStop(0.62, '#7d8a83'); gr.addColorStop(0.8, '#76837b'); gr.addColorStop(0.82, '#6a6f71'); gr.addColorStop(1, '#5a5f61');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256); g.fillStyle = '#e8f0f6'; for (let k = 0; k < 5; k++) g.fillRect(8 + k * 50, 40, 36, 30);
+    g.fillStyle = 'rgba(30,32,34,.55)'; g.fillRect(face === 'px' ? 60 : 180, 20, 14, 190); }
+  return c.toDataURL('image/png');
+}
+const env = B.CubeTexture.CreateFromImages(['px', 'py', 'pz', 'nx', 'ny', 'nz'].map(envFace), scene);
+scene.environmentTexture = env; scene.environmentIntensity = 1.0;
+const sky = scene.createDefaultSkybox(env, true, 40, 0.45, false); if (sky) sky.isPickable = false;
+
+// --- luces y sombras ---
+const hemi = new B.HemisphericLight('hemi', V3(0.1, 1, -0.3), scene); hemi.intensity = 0.45; hemi.groundColor = C3('#2a2d30');
+const sun = new B.DirectionalLight('sun', V3(0.32, -1, 0.42), scene); sun.position = V3(-4.5, 10, -5.5); sun.intensity = 2.2; sun.shadowMinZ = 1; sun.shadowMaxZ = 24;
+const bay = new B.SpotLight('bay', V3(0, 5.6, -1.2), V3(0, -1, 0.2), 1.7, 2, scene); bay.intensity = 30; bay.diffuse = C3('#fff3e2');
+const sg = new B.ShadowGenerator(2048, sun); sg.useContactHardeningShadow = true; sg.contactHardeningLightSizeUVRatio = 0.04; sg.bias = 0.0006; sg.normalBias = 0.02; sg.darkness = 0.15;
+const glow = new B.GlowLayer('glow', scene, { mainTextureSamples: 4, blurKernelSize: 24 }); glow.intensity = 0.9;
+const glowOnly = [];
+
+// --- utilidades ---
+const mats = {};
+let PANE = null, TAG = null;
+const TAGMESH = {};
+const tagPane = m => { if (PANE) m.metadata = { pane: PANE }; if (TAG) (TAGMESH[TAG] = TAGMESH[TAG] || []).push(m); return m; };
+const lin = h => C3(h).toLinearSpace();
+function pbr(n, hex, metal, rough, o = {}) {
+  const m = new B.PBRMaterial(n, scene); m.albedoColor = lin(hex); m.metallic = metal; m.roughness = rough;
+  if (o.cc) { m.clearCoat.isEnabled = true; m.clearCoat.intensity = o.cc; m.clearCoat.roughness = 0.1; }
+  if (o.bump) { m.bumpTexture = o.bump; m.bumpTexture.level = o.bl ?? 0.35; }
+  if (o.tex) m.albedoTexture = o.tex;
+  if (o.two) m.backFaceCulling = false;
+  return mats[n] = m;
+}
+function canvasTex(n, w, h, draw, alpha) { const t = new B.DynamicTexture(n, { width: w, height: h }, scene, true); t.hasAlpha = !!alpha; draw(t.getContext(), w, h); t.update(); return t; }
+function noiseField(size, cells, amp) { const grid = []; for (let i = 0; i < (cells + 1) ** 2; i++) grid.push(Math.random());
+  const at = (x, y) => grid[(y % cells) * (cells + 1) + (x % cells)], H = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const gx = x / size * cells, gy = y / size * cells, x0 = gx | 0, y0 = gy | 0, fx = gx - x0, fy = gy - y0;
+    H[y * size + x] = at(x0, y0) * (1 - fx) * (1 - fy) + at(x0 + 1, y0) * fx * (1 - fy) + at(x0, y0 + 1) * (1 - fx) * fy + at(x0 + 1, y0 + 1) * fx * fy + (Math.random() - 0.5) * amp; }
+  return H; }
+function normalTex(n, size, cells, strength, grain = 0.6) {
+  const H = noiseField(size, cells, grain), at = (x, y) => H[((y + size) % size) * size + ((x + size) % size)];
+  return canvasTex(n, size, size, (g, w, h) => { const img = g.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const nx = (at(x - 1, y) - at(x + 1, y)) * strength, ny = (at(x, y - 1) - at(x, y + 1)) * strength, L = Math.hypot(nx, ny, 1), i = 4 * (y * w + x);
+      img.data[i] = (nx / L * 0.5 + 0.5) * 255; img.data[i + 1] = (ny / L * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / L * 0.5 + 0.5) * 255; img.data[i + 3] = 255; }
+    g.putImageData(img, 0, 0); });
+}
+const cast = m => { sg.addShadowCaster(m); m.receiveShadows = true; return tagPane(m); };
+const DS = B.Mesh.DOUBLESIDE;
+function box(n, w, h, d, x, y, z, m, parent) { const b = B.MeshBuilder.CreateBox(n, { width: w, height: h, depth: d }, scene); b.position.set(x, y, z); b.material = m; if (parent) b.parent = parent; return cast(b); }
+function rrect(w, h, r, seg = 5) { const p = [], C = [[w / 2 - r, h / 2 - r, 0], [-w / 2 + r, h / 2 - r, 0.5], [-w / 2 + r, -h / 2 + r, 1], [w / 2 - r, -h / 2 + r, 1.5]];
+  for (const [cx, cy, a0] of C) for (let i = 0; i <= seg; i++) { const a = (a0 + i / seg * 0.5) * Math.PI; p.push(V3(cx + r * Math.cos(a), cy + r * Math.sin(a), 0)); } p.push(p[0].clone()); return p; }
+function rbox(n, w, h, d, r, x, y, z, m, parent) { const b = B.MeshBuilder.ExtrudeShape(n, { shape: rrect(w, h, r), path: [V3(0, 0, -d / 2), V3(0, 0, d / 2)], cap: B.Mesh.CAP_ALL, sideOrientation: DS }, scene);
+  b.position.set(x, y, z); b.material = m; if (parent) b.parent = parent; return cast(b); }
+// sólidos de revolución: perfil [[radio, posición axial], ...]
+function lathe(n, prof, axis, x, y, z, m, tess = 48, parent) {
+  const l = B.MeshBuilder.CreateLathe(n, { shape: prof.map(([r, a]) => V3(r, a, 0)), tessellation: tess, sideOrientation: DS }, scene);
+  if (axis === 'x') l.rotation.z = -Math.PI / 2; else if (axis === '-z') l.rotation.x = -Math.PI / 2; else if (axis === 'z') l.rotation.x = Math.PI / 2;
+  l.position.set(x, y, z); l.material = m; if (parent) l.parent = parent; return cast(l);
+}
+function cyl(n, dia, len, axis, x, y, z, m, tess = 40, parent) { const c = B.MeshBuilder.CreateCylinder(n, { diameter: dia, height: len, tessellation: tess }, scene);
+  if (axis === 'x') c.rotation.z = Math.PI / 2; else if (axis === 'z') c.rotation.x = Math.PI / 2; c.position.set(x, y, z); c.material = m; if (parent) c.parent = parent; return cast(c); }
+function hexBolt(x, y, z, axis, s = 1, m = mats.zinc) {
+  const h = B.MeshBuilder.CreateCylinder('hb', { diameter: 0.016 * s, height: 0.008 * s, tessellation: 6 }, scene), w = B.MeshBuilder.CreateCylinder('hw', { diameter: 0.021 * s, height: 0.0015 * s, tessellation: 20 }, scene);
+  for (const [o, mesh] of [[0.0047 * s, h], [0.0008 * s, w]]) { mesh.material = m;
+    if (axis === 'y') mesh.position.set(x, y + o, z); else if (axis === '-y') mesh.position.set(x, y - o, z);
+    else if (axis === 'x') { mesh.rotation.z = -Math.PI / 2; mesh.position.set(x + o, y, z); } else if (axis === '-x') { mesh.rotation.z = Math.PI / 2; mesh.position.set(x - o, y, z); }
+    else if (axis === '-z') { mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, y, z - o); } else { mesh.rotation.x = Math.PI / 2; mesh.position.set(x, y, z + o); } cast(mesh); }
+}
+// brida con pernos: axis 'x' | 'y' | 'z'
+function flange(x, y, z, axis, dia = 0.095, th = 0.014, m = mats.ss, nb = 4) {
+  cyl('fl', dia, th, axis, x, y, z, m, 36);
+  for (let k = 0; k < nb; k++) { const a = Math.PI / nb + k * 2 * Math.PI / nb, r = dia * 0.36, c = Math.cos(a) * r, s = Math.sin(a) * r;
+    const pos = axis === 'x' ? [x, y + c, z + s] : axis === 'y' ? [x + c, y, z + s] : [x + c, y + s, z];
+    for (const sgn of [1, -1]) { const ax = (sgn > 0 ? '' : '-') + axis; const d = th / 2 * sgn; hexBolt(pos[0] + (axis === 'x' ? d : 0), pos[1] + (axis === 'y' ? d : 0), pos[2] + (axis === 'z' ? d : 0), ax === 'z' ? 'z' : ax, 0.55); } }
+}
+// recorrido de tubería con codos de radio br
+function pipePath(pts, br = 0.05) {
+  const out = [pts[0].clone()];
+  for (let i = 1; i < pts.length - 1; i++) { const p = pts[i], d1 = p.subtract(pts[i - 1]), d2 = pts[i + 1].subtract(p), l1 = d1.length(), l2 = d2.length(), r = Math.min(br, l1 / 2, l2 / 2);
+    const s = p.subtract(d1.scale(r / l1)), e = p.add(d2.scale(r / l2));
+    for (let k = 0; k <= 8; k++) { const t = k / 8; out.push(s.scale((1 - t) * (1 - t)).add(p.scale(2 * (1 - t) * t)).add(e.scale(t * t))); } }
+  out.push(pts[pts.length - 1].clone());
+  return out.filter((p, i) => i === 0 || B.Vector3.Distance(p, out[i - 1]) > 1e-4);
+}
+const pipe = (n, pts, r = 0.017, m = mats.ss, br = 0.05) => { const path = pipePath(pts, br); cast(B.MeshBuilder.CreateTube(n, { path, radius: r, tessellation: 20, cap: B.Mesh.CAP_ALL }, scene)).material = m; return path; };
+const tube = (n, pts, r, m) => { const path = B.Curve3.CreateCatmullRomSpline(pts.map(p => V3(...p)), 14).getPoints(); return cast(Object.assign(B.MeshBuilder.CreateTube(n, { path, radius: r, tessellation: 14, cap: B.Mesh.CAP_ALL }, scene), { material: m })); };
+// pantalla LCD (DynamicTexture emisiva)
+function lcdPlane(n, w, h, x, y, z, ry = 0, res = 256) {
+  const tex = new B.DynamicTexture(n + 'T', { width: res, height: Math.round(res * h / w) }, scene, true);
+  const m = new B.PBRMaterial(n + 'M', scene); m.albedoColor = B.Color3.Black(); m.emissiveTexture = tex; m.emissiveColor = B.Color3.White(); m.emissiveIntensity = 0.95; m.roughness = 0.9; m.metallic = 0;
+  const p = B.MeshBuilder.CreatePlane(n, { width: w, height: h }, scene); p.position.set(x, y, z); p.rotation.y = ry; p.material = m; tagPane(p);
+  return tex;
+}
+function drawLcd(tex, title, big, unit, sub, color = '#7dffb0') {
+  const c = tex.getContext(), { width: W, height: H } = tex.getSize(), k = H / 128;
+  c.fillStyle = '#04110a'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#58c88a'; c.font = `bold ${22 * k}px monospace`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillText(title, 10 * k, 28 * k);
+  if (sub) { c.textAlign = 'right'; c.fillText(sub, W - 10 * k, 28 * k); }
+  c.fillStyle = color; c.font = `bold ${62 * k}px monospace`; c.textAlign = 'right'; c.fillText(big, W - 70 * k, H - 22 * k);
+  c.font = `bold ${24 * k}px monospace`; c.textAlign = 'left'; c.fillText(unit, W - 64 * k, H - 24 * k);
+  tex.update();
+}
+
+// --- materiales ---
+const castBump = normalTex('castN', 256, 48, 1.6, 0.35), fineBump = normalTex('fineN', 256, 96, 0.8, 0.5);
+const paintC = '#1f4c6b';
+const paint = pbr('paint', paintC, 0.2, 0.42, { cc: 0.55, bump: castBump, bl: 0.18 });
+pbr('ss', '#cdd2d6', 1, 0.26, { bump: fineBump, bl: 0.08 }); pbr('steel', '#d0d5d9', 1, 0.24); pbr('machined', '#b8bec3', 1, 0.33); pbr('zinc', '#aab1b6', 0.95, 0.38);
+pbr('baseP', '#33393f', 0.15, 0.55, { bump: castBump, bl: 0.25 }); pbr('plateM', '#8e959b', 0.85, 0.48, { bump: fineBump, bl: 0.2 });
+pbr('rubber', '#121314', 0, 0.62); pbr('orangePU', '#e2661c', 0, 0.5); pbr('castGray', '#485056', 0.25, 0.5, { cc: 0.3, bump: castBump, bl: 0.2 });
+pbr('yellowP', '#f0b800', 0.05, 0.45, { cc: 0.4 }); pbr('redP', '#c4201a', 0.05, 0.38, { cc: 0.5 }); pbr('plastic', '#d9dde0', 0, 0.48); pbr('darkPl', '#24292e', 0, 0.42);
+pbr('alu', '#a9b0b6', 0.9, 0.36, { bump: fineBump, bl: 0.1 }); pbr('galv', '#b5bcc2', 0.85, 0.42, { bump: normalTex('galvN', 256, 16, 2.5, 0.2), bl: 0.12 });
+pbr('white', '#f2f2f2', 0, 0.45); pbr('actP', '#2f5d8a', 0.2, 0.4, { cc: 0.5 }); pbr('ral7035', '#d7d9d6', 0, 0.5, { cc: 0.15 });
+const acryl = pbr('acryl', '#f4f8fb', 0, 0.04); acryl.alpha = 0.16; acryl.backFaceCulling = false; acryl.separateCullingPass = true; acryl.environmentIntensity = 1.3;
+const waterM = pbr('water', '#1a6aa6', 0, 0.05); waterM.alpha = 0.62; waterM.environmentIntensity = 1.1;
+const surfN = normalTex('rippleN', 256, 24, 2.2, 0.3); surfN.uScale = surfN.vScale = 2;
+const surfM = pbr('waterSurf', '#2a7fbf', 0, 0.03, { bump: surfN, bl: 0.5 }); surfM.alpha = 0.7;
+const streamM = pbr('stream', '#7cc3ee', 0, 0.05); streamM.alpha = 0.55;
+const puddleM = pbr('puddle', '#2a5574', 0, 0.02); puddleM.alpha = 0.55;
+
+const coverM = pbr('cover', paintC, 0.25, 0.4, { cc: 0.5, two: true }); pbr('fanM', '#1b1d1f', 0, 0.55);
+// --- sala de calderas: piso, muro, columna, bandeja, demarcación ---
+const floorTex = canvasTex('floorT', 1024, 1024, (g, w, h) => { g.fillStyle = '#8c958f'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 160; i++) { const r = 40 + Math.random() * 120, x = Math.random() * w, y = Math.random() * h, gr = g.createRadialGradient(x, y, 0, x, y, r), a = Math.random() * 0.07; gr.addColorStop(0, `rgba(${Math.random() < 0.5 ? '40,44,42' : '160,168,163'},${a})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  for (let i = 0; i < 14000; i++) { const v = Math.random() < 0.5 ? 60 : 170; g.fillStyle = `rgba(${v},${v},${v},.18)`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+  g.strokeStyle = 'rgba(30,33,32,.7)'; g.lineWidth = 2.5; for (const p of [0, w / 2]) { g.beginPath(); g.moveTo(p, 0); g.lineTo(p, h); g.stroke(); g.beginPath(); g.moveTo(0, p); g.lineTo(w, p); g.stroke(); } });
+floorTex.uScale = floorTex.vScale = 8;
+const floor = B.MeshBuilder.CreateGround('floor', { width: 30, height: 30 }, scene); floor.material = pbr('floor', '#e4e8e6', 0, 0.38, { tex: floorTex, bump: normalTex('floorN', 256, 32, 1.2, 0.4), bl: 0.15 }); floor.receiveShadows = true;
+const blockTex = canvasTex('blockT', 1024, 1024, (g, w, h) => { g.fillStyle = '#a9aeb1'; g.fillRect(0, 0, w, h);
+  for (let r = 0; r < 8; r++) for (let k = -1; k < 4; k++) { const x = k * 256 + (r % 2) * 128, y = r * 128; g.fillStyle = `rgb(${215 + Math.random() * 18 | 0},${218 + Math.random() * 18 | 0},${220 + Math.random() * 16 | 0})`; g.fillRect(x + 5, y + 5, 246, 118); }
+  for (let i = 0; i < 20000; i++) { const v = 150 + Math.random() * 90 | 0; g.fillStyle = `rgba(${v},${v},${v},.22)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } });
+blockTex.uScale = 16 / 1.6; blockTex.vScale = 6 / 1.6;
+const WZ = 2.0;
+const wallM = pbr('wall', '#d6dade', 0, 0.88, { tex: blockTex, bump: normalTex('wallN', 256, 48, 0.9, 0.7), bl: 0.12 }); wallM.bumpTexture.uScale = 16 / 1.6; wallM.bumpTexture.vScale = 6 / 1.6;
+box('wall', 16, 6, 0.08, 0, 3, WZ + 0.04, wallM);
+const dadoTex = blockTex.clone(); dadoTex.uScale = 16 / 1.6; dadoTex.vScale = 1.05 / 1.6;
+box('dado', 16, 1.05, 0.004, 0, 0.525, WZ - 0.001, pbr('dado', '#56685f', 0, 0.6, { tex: dadoTex, cc: 0.2 }));
+box('dadoLine', 16, 0.03, 0.006, 0, 1.06, WZ - 0.002, mats.yellowP);
+const hzTex = canvasTex('hz', 512, 32, (g, w, h) => { g.fillStyle = '#f2c200'; g.fillRect(0, 0, w, h); g.fillStyle = '#141414'; for (let x = -h; x < w; x += 48) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 24, h); g.lineTo(x + 24 + h, 0); g.lineTo(x + h, 0); g.fill(); } });
+const hzM = pbr('hz', '#ffffff', 0, 0.5, { tex: hzTex });
+[[0, -2.05, 6.9, 0.07], [-3.45, -0.15, 0.07, 3.8], [3.45, -0.15, 0.07, 3.8]].forEach(([x, z, w, d], i) => box('hz' + i, w, 0.002, d, x, 0.001, z, hzM));
+box('walk', 0.1, 0.002, 30, -4.6, 0.001, 0, mats.yellowP);
+const iProf = [[-0.1, -0.1], [0.1, -0.1], [0.1, -0.085], [0.008, -0.085], [0.008, 0.085], [0.1, 0.085], [0.1, 0.1], [-0.1, 0.1], [-0.1, 0.085], [-0.008, 0.085], [-0.008, -0.085], [-0.1, -0.085], [-0.1, -0.1]].map(([a, b]) => V3(a, b, 0));
+const colMesh = B.MeshBuilder.ExtrudeShape('column', { shape: iProf, path: [V3(0, 0, 0), V3(0, 6, 0)], cap: B.Mesh.CAP_ALL, sideOrientation: DS }, scene);
+colMesh.position.set(-5.4, 0, WZ - 0.12); colMesh.material = pbr('colM', '#7d8790', 0.3, 0.5, { cc: 0.2, bump: castBump, bl: 0.15 }); cast(colMesh);
+for (let k = 0; k < 6; k++) box('colHz', 0.204, 0.09, 0.204, -5.4, 0.045 + k * 0.18, WZ - 0.12, k % 2 ? mats.rubber : mats.yellowP);
+for (const z of [WZ - 0.26, WZ - 0.02]) box('trayR', 9, 0.06, 0.012, 0, 3.6, z, mats.galv);
+for (let x = -4.4; x <= 4.4; x += 0.3) box('rung', 0.025, 0.012, 0.24, x, 3.58, WZ - 0.14, mats.galv);
+const sign = (n, w, h, x, y, z, draw) => { const t = canvasTex(n + 'T', 512, Math.round(512 * h / w), draw); const p = B.MeshBuilder.CreatePlane(n, { width: w, height: h }, scene); p.position.set(x, y, z); p.material = pbr(n + 'M', '#ffffff', 0, 0.5, { tex: t }); p.receiveShadows = true; return p; };
+sign('signRoom', 0.7, 0.32, -2.2, 2.6, WZ - 0.002, (g, w, h) => { g.fillStyle = '#1d5fa8'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 10; g.strokeRect(10, 10, w - 20, h - 20); g.fillStyle = '#fff'; g.font = 'bold 60px Arial'; g.textAlign = 'center'; g.fillText('SALA DE CALDERAS', w / 2, 100); g.font = '34px Arial'; g.fillText('Solo personal autorizado', w / 2, 158); g.fillText('B-201 · 100 BHP · 8 barg', w / 2, 204); });
+sign('signHot', 0.42, 0.42, -0.9, 2.6, WZ - 0.002, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#f2c200'; g.beginPath(); g.moveTo(w / 2, 30); g.lineTo(w - 40, 330); g.lineTo(40, 330); g.closePath(); g.fill(); g.lineWidth = 14; g.strokeStyle = '#141414'; g.stroke();
+  g.fillStyle = '#141414'; g.font = 'bold 170px Arial'; g.textAlign = 'center'; g.fillText('!', w / 2, 300); g.font = 'bold 40px Arial'; g.fillText('SUPERFICIES', w / 2, 400); g.fillText('CALIENTES', w / 2, 450); });
+
+// ===================== Caldera pirotubular B-201 =====================
+const Yc = 1.2, Ri = 0.8, Ro = 0.88, BL = 3.8, Y0s = Yc - Ri;    // centro, radios, largo, fondo interior del casco
+const CUT_SHOW = [], CUT_HIDE = [];  // vista de corte: mallas que aparecen / desaparecen
+let cutOn = false;
+// medio cilindro (mitad trasera, z ≥ 0) alineado con el eje x
+const half = (n, d, len, x, y, m, o = {}) => { const c = B.MeshBuilder.CreateCylinder(n, { diameter: d, height: len, tessellation: o.tess || 96, arc: 0.5, enclose: !!o.enclose, cap: o.enclose ? B.Mesh.CAP_ALL : B.Mesh.NO_CAP, sideOrientation: DS }, scene);
+  c.rotation.z = Math.PI / 2; c.rotation.x = Math.PI; c.position.set(x, y, 0); c.material = m; cast(c); CUT_SHOW.push(c); return c; };
+PANE = 'quemador'; TAG = 'B-201';
+// base y silletas
+for (const z of [-0.62, 0.62]) box('rail', 4.4, 0.25, 0.14, 0, 0.125, z, mats.baseP);
+for (const x of [-2.05, -0.7, 0.7, 2.05]) box('cross', 0.14, 0.25, 1.38, x, 0.125, 0, mats.baseP);
+for (const x of [-1.25, 1.25]) { box('saddle', 0.3, Yc - Ro + 0.1 - 0.25, 1.3, x, (0.25 + Yc - Ro + 0.1) / 2, 0, mats.baseP); for (const z of [-0.55, 0.55]) hexBolt(x, 0.25, z, 'y', 1.3); }
+// envolvente aislada (aluminio) y casco interior de acero
+const ribTex = canvasTex('ribN', 64, 256, (g, w, h) => { const img = g.createImageData(w, h); for (let y = 0; y < h; y++) { const s = Math.sin(y / h * Math.PI * 24), n = s * 0.55, L = Math.hypot(n, 1); for (let x = 0; x < w; x++) { const i = 4 * (y * w + x); img.data[i] = 128; img.data[i + 1] = (n / L * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / L * 0.5 + 0.5) * 255; img.data[i + 3] = 255; } } g.putImageData(img, 0, 0); });
+ribTex.uScale = 1; ribTex.vScale = 6;
+const jacketM = pbr('jacketM', '#c3cad0', 0.9, 0.34, { bump: ribTex, bl: 0.45 });
+const jacket = B.MeshBuilder.CreateCylinder('jacket', { diameter: 2 * Ro, height: BL, tessellation: 96, cap: B.Mesh.NO_CAP }, scene); jacket.rotation.z = Math.PI / 2; jacket.position.set(0, Yc, 0); jacket.material = jacketM; cast(jacket); CUT_HIDE.push(jacket);
+half('jacketH', 2 * Ro, BL, 0, Yc, jacketM);
+const shellInM = pbr('shellIn', '#4a4f55', 0.6, 0.55, { bump: castBump, bl: 0.2 }); shellInM.backFaceCulling = false;
+tagPane(half('shellIn', 2 * Ri, BL - 0.02, 0, Yc, shellInM));
+const insulM = pbr('insulM', '#d8cfa8', 0, 0.9);
+for (const sy of [-1, 1]) { const ib = box('insulCut', BL - 0.02, Ro - Ri, 0.004, 0, Yc + sy * (Ri + Ro) / 2, 0.002, insulM); CUT_SHOW.push(ib); }
+for (const x of [-1.6, -0.8, 0, 0.8, 1.6]) { const b = B.MeshBuilder.CreateTorus('band', { diameter: 2 * Ro + 0.006, thickness: 0.02, tessellation: 96 }, scene); b.rotation.z = Math.PI / 2; b.position.set(x, Yc, 0); b.material = mats.steel; cast(b); CUT_HIDE.push(b); }
+// cabezales, puertas y tornillería
+const headM = pbr('headM', paintC, 0.2, 0.42, { cc: 0.55, bump: castBump, bl: 0.18 });
+for (const sx of [-1, 1]) {
+  CUT_HIDE.push(cyl('head', 2 * Ro + 0.02, 0.06, 'x', sx * (BL / 2 + 0.03), Yc, 0, headM, 96), cyl('door', 1.68, 0.12, 'x', sx * (BL / 2 + 0.12), Yc, 0, headM, 96));
+  half('headH', 2 * Ro + 0.02, 0.06, sx * (BL / 2 + 0.03), Yc, headM, { enclose: true }); half('doorH', 1.68, 0.12, sx * (BL / 2 + 0.12), Yc, headM, { enclose: true });
+  const nb0 = scene.meshes.length;
+  for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; hexBolt(sx * (BL / 2 + 0.06), Yc + Math.cos(a) * 0.86, Math.sin(a) * 0.86, sx < 0 ? '-x' : 'x', 1.4); }
+  scene.meshes.slice(nb0).forEach(m => { if (m.position.z < -0.01) CUT_HIDE.push(m); });
+  for (const dy of [-0.55, 0.55]) box('davit', 0.08, 0.06, 0.18, sx * (BL / 2 + 0.12), Yc + dy, 0.86, mats.castGray);
+}
+// mirilla trasera: se ve la llama
+const sightM = new B.StandardMaterial('sightM', scene); sightM.disableLighting = true; sightM.emissiveColor = C3('#ff7a1a');
+lathe('sightRim', [[0, 0], [0.05, 0], [0.05, 0.04], [0, 0.04]], 'x', BL / 2 + 0.18, Yc - 0.25, 0, mats.castGray, 24);
+const sight = B.MeshBuilder.CreateDisc('sight', { radius: 0.032, tessellation: 24 }, scene); sight.rotation.y = -Math.PI / 2; sight.position.set(BL / 2 + 0.222, Yc - 0.25, 0); sight.material = sightM; glowOnly.push(sight); tagPane(sight);
+// caja de humos y chimenea
+rbox('breech', 0.62, 0.34, 0.66, 0.04, BL / 2 - 0.25, Yc + Ro + 0.12, 0, mats.castGray);
+const stack = B.MeshBuilder.CreateCylinder('stack', { diameter: 0.44, height: 4.2, tessellation: 40 }, scene); stack.position.set(BL / 2 - 0.25, Yc + Ro + 0.27 + 2.1, 0); stack.material = jacketM; cast(stack);
+for (const y of [2.6, 3.4, 4.2]) { const b = B.MeshBuilder.CreateTorus('stBand', { diameter: 0.45, thickness: 0.018, tessellation: 40 }, scene); b.position.set(BL / 2 - 0.25, y, 0); b.material = mats.steel; cast(b); }
+TAG = 'TT-203';
+cyl('ttWell', 0.025, 0.12, 'z', BL / 2 - 0.25, 2.75, -0.27, mats.ss, 16);
+rbox('ttHead', 0.09, 0.08, 0.06, 0.01, BL / 2 - 0.25, 2.75, -0.36, mats.white);
+const ttDisp = lcdPlane('ttDisp', 0.07, 0.04, BL / 2 - 0.25, 2.75, -0.392);
+
+// ---- interior: hogar, llama, tubos de humo, agua, burbujas (vista de corte) ----
+TAG = 'B-201';
+const INT = [];
+const furnM = pbr('furnM', '#2f3337', 0.5, 0.6, { bump: castBump, bl: 0.3 }); furnM.backFaceCulling = false;
+const furnace = half('furnace', 0.62, BL - 0.02, 0, Y0s + 0.55, furnM, { tess: 48 });
+const flameM = new B.StandardMaterial('flameM', scene); flameM.disableLighting = true; flameM.emissiveColor = C3('#ff7a1a'); flameM.alpha = 0.85; flameM.backFaceCulling = false;
+const coreM = new B.StandardMaterial('coreM', scene); coreM.disableLighting = true; coreM.emissiveColor = C3('#ffe08a'); coreM.alpha = 0.9;
+const mkFlame = (n, d, m) => { const f = B.MeshBuilder.CreateCylinder(n, { height: 1, diameterTop: 0.02, diameterBottom: d, tessellation: 32 }, scene); f.bakeTransformIntoVertices(B.Matrix.Translation(0, 0.5, 0)); f.rotation.z = -Math.PI / 2; f.position.set(-BL / 2 + 0.05, Y0s + 0.55, 0); f.material = m; glowOnly.push(f); INT.push(f); return f; };
+const flameO = mkFlame('flame', 0.5, flameM), flameC = mkFlame('flameCore', 0.24, coreM);
+const tubeM = pbr('tubeM', '#6b7076', 0.8, 0.45);
+const tubeBase = B.MeshBuilder.CreateCylinder('tube', { diameter: 0.064, height: BL - 0.04, tessellation: 12 }, scene); tubeBase.rotation.z = Math.PI / 2; tubeBase.material = tubeM; tubeBase.isVisible = false;
+for (let r = 0; r < 4; r++) for (let c = -5; c <= 5; c++) { const y = Y0s + 0.68 + r * 0.11, z = c * 0.11 + (r % 2) * 0.055; if (z < -0.02 || Math.hypot(y - Yc, z) > Ri - 0.06 || (Math.abs(z) < 0.36 && y < Y0s + 0.9)) continue; const t = tubeBase.createInstance('t'); t.position.set(0, y, z); INT.push(t); }
+// agua (mezcla agua-vapor) en corte: sección circular bajo el nivel aparente, extruida a lo largo del casco
+const WN = 40, waterShape = h => { const pts = [], R = Ri - 0.006, hh = clamp(h, 0.02, 2 * R - 0.02), a1 = Math.acos(clamp((R - hh) / R, -1, 1));
+  for (let i = 0; i <= WN; i++) { const a = a1 * i / WN; pts.push(V3(-R * Math.sin(a), -R * Math.cos(a), 0)); }   // borde trasero del círculo (x de la forma = −z del mundo)
+  pts.push(V3(0, hh - R, 0)); pts.push(V3(0, -R, 0)); return pts; };
+const wPath = [V3(0, 0, -(BL - 0.04) / 2), V3(0, 0, (BL - 0.04) / 2)];
+const mkWater = (h, inst) => B.MeshBuilder.ExtrudeShape('waterBody', { shape: waterShape(h), closeShape: true, path: wPath, cap: B.Mesh.CAP_ALL, sideOrientation: DS, updatable: true, instance: inst }, scene);
+const waterBody = mkWater(1.0); waterBody.rotation.y = Math.PI / 2; waterBody.position.set(0, Yc, 0);
+const wbM = pbr('wbM', '#1a6aa6', 0, 0.06); wbM.alpha = 0.42; wbM.backFaceCulling = false; waterBody.material = wbM; waterBody.alphaIndex = 1; tagPane(waterBody); INT.push(waterBody);
+let waterH = 1.0;
+const bSurfN = normalTex('bRippleN', 256, 24, 2.2, 0.3); bSurfN.uScale = 6; bSurfN.vScale = 2;
+const bSurfM = pbr('bWaterSurf', '#2a7fbf', 0, 0.03, { bump: bSurfN, bl: 0.6 }); bSurfM.alpha = 0.75; bSurfM.backFaceCulling = false;
+const surf = B.MeshBuilder.CreatePlane('surf', { width: BL - 0.04, height: 1 }, scene); surf.rotation.x = Math.PI / 2; surf.material = bSurfM; surf.alphaIndex = 2; INT.push(surf);
+const bubM = pbr('bubM', '#e6f5ff', 0, 0.05); bubM.alpha = 0.7;
+const bubBase = B.MeshBuilder.CreateSphere('bub', { diameter: 0.022, segments: 6 }, scene); bubBase.material = bubM; bubBase.isVisible = false;
+const bubs = Array.from({ length: 90 }, () => { const b = bubBase.createInstance('b'); b.isPickable = false; b.position.set((Math.random() - 0.5) * (BL - 0.3), Y0s + 0.6 + Math.random() * 0.6, 0.05 + Math.random() * 0.65); b._v = 0.12 + Math.random() * 0.2; return b; });
+INT.push(...CUT_SHOW); INT.forEach(m => m.setEnabled(false));
+function setCut(on) { cutOn = on; INT.forEach(m => m.setEnabled(on)); CUT_HIDE.forEach(m => m.setEnabled(!on)); $('#bCut').setAttribute('aria-pressed', on); }
+$('#bCut').onclick = () => setCut(!cutOn);
+
+// ---- quemador B-201 y tren de gas ----
+PANE = 'quemador'; TAG = 'B-201';
+const BX = -BL / 2 - 0.5;
+rbox('burner', 0.56, 0.7, 0.62, 0.05, BX, Yc, 0, pbr('burnM', '#8e9aa4', 0.3, 0.45, { cc: 0.4 }));
+const louv = canvasTex('louver', 256, 256, (g, w, h) => { g.fillStyle = '#2a2e33'; g.fillRect(0, 0, w, h); g.fillStyle = '#596169'; for (let y = 12; y < h; y += 22) g.fillRect(14, y, w - 28, 10); });
+const lv1 = B.MeshBuilder.CreatePlane('louver', { width: 0.42, height: 0.42 }, scene); lv1.rotation.y = Math.PI / 2; lv1.position.set(BX - 0.282, Yc - 0.06, 0); lv1.material = pbr('louvM', '#ffffff', 0.3, 0.6, { tex: louv }); tagPane(lv1);
+cyl('blowerMotor', 0.22, 0.34, 'z', BX + 0.02, Yc + 0.12, 0.47, paint, 40); lathe('bmCover', [[0.11, 0], [0.11, 0.05], [0.07, 0.07], [0, 0.075]], 'z', BX + 0.02, Yc + 0.12, 0.64, coverM, 32);
+const damper = new B.TransformNode('damper', scene); damper.position.set(BX + 0.1, Yc - 0.25, -0.318);
+box('dArm', 0.12, 0.014, 0.012, 0.05, 0, 0, mats.steel, damper); cyl('dHub', 0.03, 0.02, 'z', 0, 0, 0, mats.zinc, 16, damper);
+lathe('scanner', [[0, 0], [0.022, 0], [0.022, 0.09], [0.018, 0.1], [0, 0.1]], 'y', BX + 0.18, Yc + 0.35, 0.12, mats.darkPl, 20);
+// panel del control de llama (BMS)
+rbox('bmsBox', 0.32, 0.2, 0.06, 0.012, BX - 0.02, Yc + 0.22, -0.34, mats.ral7035);
+const bmsDisp = lcdPlane('bmsDisp', 0.12, 0.05, BX - 0.08, Yc + 0.25, -0.3705);
+const BMS_LED = [['PWR', '#2bff4a'], ['PURGA', '#ffb21a'], ['ENC', '#ffb21a'], ['LLAMA', '#2bff4a'], ['BLOQ', '#ff2a1a']].map(([n, hex], i) => {
+  const m = new B.PBRMaterial('led' + n, scene); m.albedoColor = C3('#1a1a1a'); m.roughness = 0.2; m.metallic = 0; m._on = C3(hex);
+  const s = B.MeshBuilder.CreateSphere('bmsLed', { diameter: 0.014, segments: 10 }, scene); s.position.set(BX + 0.02 + (i % 3) * 0.04, Yc + 0.27 - Math.floor(i / 3) * 0.05, -0.372); s.scaling.z = 0.5; s.material = m; glowOnly.push(s); tagPane(s); return m; });
+// tren de gas (amarillo)
+const gasM = mats.yellowP;
+const gasPts = [V3(-1.05, 0.02, -1.25), V3(-1.05, 0.95, -1.25), V3(BX + 0.05, 0.95, -1.25), V3(BX + 0.05, 0.95, -0.55), V3(BX + 0.05, Yc - 0.12, -0.55), V3(BX + 0.05, Yc - 0.12, -0.32)];
+const gasPath = pipe('gasTrain', gasPts, 0.022, gasM, 0.06);
+const gx = x => x, GY = 0.95, GZ = -1.25;
+// válvula manual de bola
+cyl('gBall', 0.07, 0.08, 'x', gx(-1.3), GY, GZ, mats.machined, 24); box('gLever', 0.16, 0.008, 0.02, -1.3 + 0.07, GY + 0.06, GZ, mats.yellowP);
+// regulador de presión
+cyl('gReg', 0.08, 0.1, 'x', -1.6, GY, GZ, mats.castGray, 24); lathe('gRegDome', [[0, 0], [0.09, 0], [0.085, 0.04], [0.05, 0.07], [0, 0.075]], 'y', -1.6, GY + 0.04, GZ, mats.castGray, 32);
+// dos válvulas de cierre automático (SSOV)
+const ssovM = [];
+for (const x of [-1.9, -2.15]) { cyl('ssovBody', 0.08, 0.11, 'x', x, GY, GZ, mats.castGray, 24); rbox('ssovAct', 0.1, 0.14, 0.1, 0.012, x, GY + 0.13, GZ, mats.redP);
+  const m = new B.PBRMaterial('ssovLed', scene); m.albedoColor = C3('#1a1a1a'); m.roughness = 0.2; m.metallic = 0; m._on = C3('#2bff4a'); m._off = C3('#ff2a1a');
+  const s = B.MeshBuilder.CreateSphere('ssovInd', { diameter: 0.02, segments: 10 }, scene); s.position.set(x, GY + 0.13, GZ - 0.055); s.material = m; glowOnly.push(s); tagPane(s); ssovM.push(m); }
+// válvula de mariposa moduladora con servomotor
+cyl('gFcv', 0.09, 0.05, 'z', BX + 0.05, GY, -0.85, mats.castGray, 24); rbox('servo', 0.12, 0.1, 0.1, 0.01, BX + 0.05, GY + 0.1, -0.85, mats.darkPl);
+const gasFlag = box('gasFlag', 0.006, 0.05, 0.012, BX + 0.05, GY + 0.17, -0.85, mats.white);
+
+// ---- columna de nivel, vidrio LG-201, interruptores y LT-201 ----
+PANE = 'nivel'; TAG = 'LG-201';
+const LCX = -1.45, LCZ = -1.02, yOfH = h => Y0s + h;
+cyl('lcol', 0.09, 0.78, 'y', LCX, 1.66, LCZ, mats.castGray, 24);
+for (const y of [1.27, 2.05]) cyl('lcolCap', 0.11, 0.03, 'y', LCX, y, LCZ, mats.castGray, 24);
+pipe('lcTop', [V3(LCX, 1.98, LCZ), V3(LCX, 1.98, -Math.sqrt(Ro * Ro - (1.98 - Yc) ** 2) - 0.01)], 0.02, mats.steel, 0.02);
+pipe('lcBot', [V3(LCX, 1.32, LCZ), V3(LCX, 1.32, -Math.sqrt(Ro * Ro - (1.32 - Yc) ** 2) - 0.01)], 0.02, mats.steel, 0.02);
+pipe('lcDrain', [V3(LCX, 1.25, LCZ), V3(LCX, 0.2, LCZ), V3(LCX, 0.2, -0.75)], 0.012, mats.steel, 0.04);
+const LG0 = 1.36, LGH = 0.6;
+for (const y of [LG0 - 0.03, LG0 + LGH + 0.03]) { box('lgCock', 0.05, 0.05, 0.08, LCX, y, LCZ - 0.085, mats.machined); box('lgHandle', 0.07, 0.01, 0.012, LCX + 0.03, y + 0.035, LCZ - 0.1, mats.redP); }
+const lgGlass = B.MeshBuilder.CreateCylinder('lgGlass', { diameter: 0.034, height: LGH, tessellation: 20 }, scene); lgGlass.position.set(LCX, LG0 + LGH / 2, LCZ - 0.11); lgGlass.material = acryl; lgGlass.alphaIndex = 3; tagPane(lgGlass);
+const lgWM = new B.StandardMaterial('lgWM', scene); lgWM.diffuseColor = C3('#2a86d1'); lgWM.emissiveColor = C3('#0d3a66'); lgWM.alpha = 0.9;
+const lgWater = B.MeshBuilder.CreateCylinder('lgWater', { diameter: 0.026, height: 1, tessellation: 16 }, scene); lgWater.bakeTransformIntoVertices(B.Matrix.Translation(0, 0.5, 0)); lgWater.position.set(LCX, LG0, LCZ - 0.11); lgWater.material = lgWM; lgWater.alphaIndex = 2; tagPane(lgWater);
+for (const dx of [-0.028, 0.028]) box('lgRod', 0.006, LGH + 0.04, 0.006, LCX + dx, LG0 + LGH / 2, LCZ - 0.135, mats.steel);
+const lgScale = canvasTex('lgScale', 64, 512, (g, w, h) => { g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; const y0 = h * (1 - (yOfH(BP.hTop) - LG0) / LGH), y1 = h * (1 - (yOfH(BP.hTop + BP.span) - LG0) / LGH);
+  for (let k = 0; k <= 10; k++) { const y = y0 + (y1 - y0) * k / 10; g.fillRect(0, y - 1.5, k % 5 ? 20 : 36, 3); } g.fillStyle = '#c4201a'; const yn = y0 + (y1 - y0) * 0.5; g.fillRect(0, yn - 2, w, 4); g.font = 'bold 16px Arial'; g.fillText('NWL', 30, yn - 6); });
+const lgs = B.MeshBuilder.CreatePlane('lgScaleP', { width: 0.03, height: LGH }, scene); lgs.position.set(LCX - 0.05, LG0 + LGH / 2, LCZ - 0.12); lgs.material = pbr('lgScaleM', '#ffffff', 0, 0.5, { tex: lgScale }); tagPane(lgs);
+const swLed = (tag, h) => { TAG = tag; const y = yOfH(BP.hTop + h * BP.span);
+  cyl(tag + 'Nip', 0.03, 0.06, 'x', LCX + 0.075, y, LCZ, mats.steel, 16); lathe(tag + 'Body', [[0, 0], [0.032, 0], [0.032, 0.07], [0.026, 0.08], [0, 0.08]], 'x', LCX + 0.1, y, LCZ, mats.white, 24);
+  const m = new B.PBRMaterial(tag + 'Led', scene); m.albedoColor = C3('#1a1a1a'); m.roughness = 0.15; m.metallic = 0;
+  const s = B.MeshBuilder.CreateSphere(tag + 'L', { diameter: 0.016, segments: 10 }, scene); s.position.set(LCX + 0.19, y, LCZ); s.material = m; glowOnly.push(s); tagPane(s); return m; };
+const ledLL = swLed('LSLL-201', 0.10), ledHH = swLed('LSHH-201', 0.90);
+TAG = 'LT-201';
+const LTX = LCX - 0.28, LTY = 1.4;
+rbox('ltBody', 0.11, 0.12, 0.09, 0.012, LTX, LTY, LCZ, mats.castGray);
+lathe('ltHead', [[0, -0.03], [0.05, -0.03], [0.052, -0.02], [0.052, 0.02], [0.05, 0.03], [0, 0.03]], '-z', LTX, LTY + 0.12, LCZ - 0.01, mats.white, 32);
+cyl('ltNeck', 0.03, 0.05, 'y', LTX, LTY + 0.07, LCZ, mats.ss, 16);
+const ltDisp = lcdPlane('ltDisp', 0.06, 0.034, LTX, LTY + 0.12, LCZ - 0.042);
+tube('ltImpH', [[LTX + 0.05, LTY + 0.02, LCZ], [LTX + 0.15, 1.7, LCZ - 0.02], [LCX - 0.02, 1.98, LCZ - 0.05]], 0.006, mats.ss);
+tube('ltImpL', [[LTX + 0.05, LTY - 0.03, LCZ], [LTX + 0.18, 1.3, LCZ - 0.02], [LCX - 0.02, 1.32, LCZ - 0.05]], 0.006, mats.ss);
+
+// ---- presión: PT-201, manómetro PI-201 y PSV-201 ----
+PANE = 'quemador'; TAG = 'PI-201';
+const PX = -0.35, topY = Yc + Ro;
+cyl('ptRiser', 0.03, 0.22, 'y', PX, topY + 0.1, -0.25, mats.ss, 16);
+const pig = B.MeshBuilder.CreateTorus('pigtail', { diameter: 0.07, thickness: 0.012, tessellation: 24 }, scene); pig.rotation.x = Math.PI / 2; pig.position.set(PX, topY + 0.22, -0.25); pig.material = mats.ss; cast(pig);
+lathe('giCase', [[0, 0], [0.085, 0], [0.085, 0.045], [0.08, 0.05], [0, 0.05]], '-z', PX, topY + 0.38, -0.25, mats.ss, 40);
+const dialTex = canvasTex('dial', 512, 512, (g, w, h) => { const cx = w / 2, cy = h / 2, R = 230; g.fillStyle = '#f7f7f4'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+  const ang = p => (-135 + 270 * p / 16) * Math.PI / 180;
+  g.strokeStyle = '#c4201a'; g.lineWidth = 22; g.beginPath(); g.arc(cx, cy, R - 30, ang(10.3) - Math.PI / 2, ang(16) - Math.PI / 2); g.stroke();
+  g.strokeStyle = '#111'; for (let p = 0; p <= 16; p += 0.5) { const a = ang(p), r1 = R - 18, r0 = p % 2 === 0 ? R - 56 : R - 38; g.lineWidth = p % 2 === 0 ? 6 : 3; g.beginPath(); g.moveTo(cx + r0 * Math.sin(a), cy - r0 * Math.cos(a)); g.lineTo(cx + r1 * Math.sin(a), cy - r1 * Math.cos(a)); g.stroke();
+    if (p % 2 === 0) { g.fillStyle = '#111'; g.font = 'bold 40px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(p), cx + (R - 92) * Math.sin(a), cy - (R - 92) * Math.cos(a)); } }
+  g.font = 'bold 34px Arial'; g.fillText('bar', cx, cy + 90); g.font = '26px Arial'; g.fillText('PI-201', cx, cy + 130); });
+const dial = B.MeshBuilder.CreateDisc('dial', { radius: 0.078, tessellation: 40 }, scene); dial.position.set(PX, topY + 0.38, -0.302); dial.material = pbr('dialM', '#ffffff', 0, 0.4, { tex: dialTex }); tagPane(dial);
+const needleN = new B.TransformNode('needle', scene); needleN.position.set(PX, topY + 0.38, -0.305);
+const needle = B.MeshBuilder.CreateBox('needleB', { width: 0.005, height: 0.066, depth: 0.002 }, scene); needle.bakeTransformIntoVertices(B.Matrix.Translation(0, 0.026, 0)); needle.parent = needleN; needle.material = pbr('needleM', '#c4201a', 0.2, 0.4); tagPane(needle);
+TAG = 'PT-201';
+cyl('ptRiser2', 0.03, 0.16, 'y', PX + 0.25, topY + 0.07, -0.25, mats.ss, 16);
+rbox('ptBody', 0.08, 0.1, 0.08, 0.01, PX + 0.25, topY + 0.2, -0.25, mats.castGray);
+lathe('ptHead', [[0, -0.03], [0.05, -0.03], [0.052, -0.02], [0.052, 0.02], [0.05, 0.03], [0, 0.03]], '-z', PX + 0.25, topY + 0.31, -0.25, mats.white, 32);
+const ptDisp = lcdPlane('ptDisp', 0.06, 0.034, PX + 0.25, topY + 0.31, -0.282);
+TAG = 'PSV-201';
+const SVX = -1.0;
+cyl('psvNoz', 0.1, 0.12, 'y', SVX, topY + 0.06, 0, mats.steel, 24); flange(SVX, topY + 0.12, 0, 'y', 0.16, 0.02, mats.steel, 6);
+lathe('psvBody', [[0, 0], [0.07, 0], [0.075, 0.05], [0.06, 0.12], [0.04, 0.14], [0, 0.14]], 'y', SVX, topY + 0.13, 0, pbr('psvM', '#c4201a', 0.2, 0.4, { cc: 0.4 }), 32);
+cyl('psvSpring', 0.07, 0.24, 'y', SVX, topY + 0.38, 0, pbr('psvM2', '#c4201a', 0.2, 0.4, { cc: 0.4 }), 24);
+box('psvLever', 0.16, 0.012, 0.02, SVX + 0.06, topY + 0.5, 0, mats.steel);
+const psvVent = pipe('psvVent', [V3(SVX, topY + 0.2, 0), V3(SVX + 0.2, topY + 0.2, 0), V3(SVX + 0.2, 3.75, 0)], 0.04, mats.steel, 0.08);
+
+// ---- salida de vapor: MSV-201, FT-201, cabezal y HV-203 ----
+PANE = 'proceso'; TAG = 'MSV-201';
+const SX = 0.65, SY = 3.0, HX = 2.75, HY = 1.55;
+cyl('stNoz', 0.14, 0.14, 'y', SX, topY + 0.07, 0, mats.steel, 24); flange(SX, topY + 0.14, 0, 'y', 0.22, 0.025, mats.steel, 8);
+const msvB = B.MeshBuilder.CreateSphere('msvBody', { diameter: 0.18, segments: 20 }, scene); msvB.scaling.set(1, 1.15, 1); msvB.position.set(SX, topY + 0.27, 0); msvB.material = mats.castGray; cast(msvB);
+flange(SX, topY + 0.38, 0, 'y', 0.22, 0.025, mats.steel, 8);
+cyl('msvBonnet', 0.08, 0.16, 'x', SX + 0.16, topY + 0.27, 0, mats.castGray, 20); cyl('msvStem', 0.02, 0.18, 'x', SX + 0.31, topY + 0.27, 0, mats.steel, 12);
+const hw = B.MeshBuilder.CreateTorus('msvWheel', { diameter: 0.2, thickness: 0.018, tessellation: 32 }, scene); hw.rotation.z = Math.PI / 2; hw.position.set(SX + 0.4, topY + 0.27, 0); hw.material = mats.redP; cast(hw);
+const stInsM = pbr('stIns', '#c8ced3', 0.9, 0.36, { bump: ribTex, bl: 0.3 });
+const steamPts = [V3(SX, topY + 0.4, 0), V3(SX, SY, 0), V3(HX, SY, 0), V3(HX, HY + 0.11, 0)];
+const steamPath = pipe('steamLine', steamPts, 0.065, stInsM, 0.18);
+TAG = 'FT-201';
+const FTX = 1.7;
+cyl('ft201', 0.17, 0.2, 'x', FTX, SY, 0, mats.ss, 32); for (const d of [-0.11, 0.11]) flange(FTX + d, SY, 0, 'x', 0.22, 0.022, mats.steel, 8);
+tube('ft201Neck', [[FTX, SY + 0.08, 0], [FTX, SY + 0.14, -0.03], [FTX, SY + 0.18, -0.06]], 0.014, mats.ss);
+lathe('ft201Head', [[0, -0.03], [0.055, -0.03], [0.057, -0.02], [0.057, 0.02], [0.055, 0.03], [0, 0.03]], '-z', FTX, SY + 0.2, -0.08, mats.white, 32);
+const ft201Disp = lcdPlane('ft201Disp', 0.065, 0.036, FTX, SY + 0.2, -0.112);
+TAG = 'HV-203';
+const hdr = B.MeshBuilder.CreateCylinder('header', { diameter: 0.22, height: 1.5, tessellation: 40 }, scene); hdr.rotation.x = Math.PI / 2; hdr.position.set(HX, HY, 0); hdr.material = stInsM; cast(hdr);
+for (const z of [-0.75, 0.75]) cyl('hdrCap', 0.23, 0.03, 'z', HX, HY, z, mats.steel, 40);
+pipe('hdrDrip', [V3(HX, HY - 0.1, 0.4), V3(HX, 0.45, 0.4)], 0.025, mats.steel, 0.02);
+rbox('trap', 0.12, 0.1, 0.12, 0.02, HX, 0.4, 0.4, mats.castGray);
+const procPts = [V3(HX, HY, -0.75), V3(HX, HY, -1.7), V3(HX, 0.02, -1.7)];
+const procPath = pipe('toProcess', procPts, 0.05, stInsM, 0.15);
+const HVZ = -1.2;
+const hvB = B.MeshBuilder.CreateSphere('hvBody', { diameter: 0.15, segments: 20 }, scene); hvB.scaling.set(1, 1, 1.3); hvB.position.set(HX, HY, HVZ); hvB.material = mats.castGray; cast(hvB);
+for (const d of [-0.11, 0.11]) flange(HX, HY, HVZ + d, 'z', 0.18, 0.022, mats.steel, 8);
+lathe('hvBonnet', [[0, 0], [0.045, 0], [0.045, 0.03], [0.03, 0.04], [0.03, 0.1], [0, 0.1]], 'y', HX, HY + 0.06, HVZ, mats.castGray, 24);
+for (const dz of [-0.04, 0.04]) box('hvYoke', 0.016, 0.16, 0.012, HX, HY + 0.24, HVZ + dz, mats.castGray);
+const hvStem = box('hvStem', 0.03, 0.022, 0.03, HX, HY + 0.22, HVZ, mats.machined);
+lathe('hvAct', [[0.01, 0], [0.04, 0], [0.11, 0.035], [0.125, 0.045], [0.125, 0.055], [0.11, 0.07], [0.05, 0.1], [0.02, 0.11], [0, 0.11]], 'y', HX, HY + 0.32, HVZ, mats.actP, 48);
+const procSign = canvasTex('procSign', 256, 64, (g, w, h) => { g.fillStyle = '#e8ecef'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b1f23'; g.font = 'bold 30px Arial'; g.fillText('VAPOR → PROCESO', 10, 42); });
+const ps = B.MeshBuilder.CreatePlane('procSignP', { width: 0.32, height: 0.08 }, scene); ps.position.set(HX + 0.08, 0.9, -1.77); ps.material = pbr('procSignM', '#ffffff', 0, 0.5, { tex: procSign }); tagPane(ps);
+
+// ---- agua de alimentación: TK-201, P-201, LV-201, FT-202 ----
+PANE = 'proceso'; TAG = 'TK-201';
+const TKX = 3.55, TKZ = 1.15;
+for (const dx of [-0.32, 0.32]) for (const dz of [-0.32, 0.32]) box('tkLeg', 0.08, 0.95, 0.08, TKX + dx, 0.475, TKZ + dz, mats.baseP);
+const tkBody = B.MeshBuilder.CreateCylinder('tk201', { diameter: 0.96, height: 1.5, tessellation: 48 }, scene); tkBody.position.set(TKX, 0.95 + 0.75, TKZ); tkBody.material = jacketM; cast(tkBody);
+lathe('tkTop', [[0.48, 0], [0.42, 0.08], [0.2, 0.14], [0, 0.15]], 'y', TKX, 2.45, TKZ, mats.steel, 48);
+const tkVentTop = V3(TKX, 2.95, TKZ);
+pipe('tkVent', [V3(TKX, 2.55, TKZ), tkVentTop], 0.03, mats.steel, 0.02);
+const tkGauge = B.MeshBuilder.CreateCylinder('tkGlass', { diameter: 0.03, height: 1.1, tessellation: 16 }, scene); tkGauge.position.set(TKX - 0.3, 1.7, TKZ - 0.42); tkGauge.material = acryl; tkGauge.alphaIndex = 3; tagPane(tkGauge);
+const tkGW = B.MeshBuilder.CreateCylinder('tkGW', { diameter: 0.022, height: 0.75, tessellation: 12 }, scene); tkGW.position.set(TKX - 0.3, 1.15 + 0.375, TKZ - 0.42); tkGW.material = lgWM; tagPane(tkGW);
+TAG = 'P-201';
+const PPX = 0.55, PPZ = -1.35;
+box('ppBase', 0.36, 0.04, 0.36, PPX, 0.02, PPZ, mats.castGray);
+lathe('ppFoot', [[0, 0], [0.13, 0], [0.13, 0.06], [0.09, 0.12], [0, 0.12]], 'y', PPX, 0.04, PPZ, mats.ss, 32);
+const ppStack = B.MeshBuilder.CreateCylinder('ppStack', { diameter: 0.15, height: 0.55, tessellation: 32 }, scene); ppStack.position.set(PPX, 0.44, PPZ); ppStack.material = mats.ss; cast(ppStack);
+for (let k = 0; k < 6; k++) { const r = B.MeshBuilder.CreateTorus('ppRing', { diameter: 0.155, thickness: 0.01, tessellation: 32 }, scene); r.position.set(PPX, 0.2 + k * 0.09, PPZ); r.material = mats.machined; cast(r); }
+for (const a of [0, 1, 2, 3]) { const an = a * Math.PI / 2 + Math.PI / 4; cyl('ppTie', 0.012, 0.6, 'y', PPX + Math.cos(an) * 0.095, 0.44, PPZ + Math.sin(an) * 0.095, mats.zinc, 8); }
+lathe('ppHead', [[0, 0], [0.11, 0], [0.11, 0.06], [0.08, 0.08], [0, 0.08]], 'y', PPX, 0.72, PPZ, mats.castGray, 32);
+cyl('ppMotor', 0.2, 0.36, 'y', PPX, 0.98, PPZ, paint, 40);
+lathe('ppCover', [[0.1, 0], [0.1, 0.06], [0.07, 0.09], [0, 0.1]], 'y', PPX, 1.16, PPZ, coverM, 32);
+const ppFan = new B.TransformNode('ppFan', scene); ppFan.position.set(PPX, 1.22, PPZ);
+for (let k = 0; k < 4; k++) { const p = new B.TransformNode('ppf', scene); p.parent = ppFan; p.rotation.y = k * Math.PI / 2; box('ppBlade', 0.06, 0.004, 0.015, 0.03, 0, 0, mats.fanM, p); }
+const ppLedM = new B.PBRMaterial('ppLed', scene); ppLedM.albedoColor = C3('#1a1a1a'); ppLedM.roughness = 0.2; ppLedM.metallic = 0;
+rbox('ppJbox', 0.1, 0.08, 0.06, 0.01, PPX, 1.02, PPZ - 0.12, paint);
+const ppLed = B.MeshBuilder.CreateSphere('ppLedS', { diameter: 0.016, segments: 10 }, scene); ppLed.position.set(PPX, 1.04, PPZ - 0.152); ppLed.material = ppLedM; glowOnly.push(ppLed); tagPane(ppLed);
+const fwM = pbr('fwPipe', '#2e7d4f', 0.2, 0.42, { cc: 0.3 });
+const suctPts = [V3(TKX, 0.95, TKZ), V3(TKX, 0.18, TKZ), V3(TKX, 0.18, PPZ), V3(PPX + 0.14, 0.18, PPZ)];
+const suctPath = pipe('fwSuction', suctPts, 0.035, fwM, 0.12);
+PANE = 'nivel'; TAG = 'LV-201';
+const FWY = 0.9, FRX = -0.75, LVX = -0.2, FT2X = -0.52;
+const shellZ = y => -Math.sqrt(Math.max(Ro * Ro - (y - Yc) ** 2, 0));
+const dischPts = [V3(PPX - 0.14, 0.18, PPZ), V3(0.08, 0.18, PPZ), V3(0.08, FWY, PPZ), V3(FRX, FWY, PPZ), V3(FRX, 1.32, PPZ), V3(FRX, 1.32, shellZ(1.32) - 0.01)];
+const dischPath = pipe('fwDischarge', dischPts, 0.03, fwM, 0.1);
+const lvB = B.MeshBuilder.CreateSphere('lvBody', { diameter: 0.11, segments: 20 }, scene); lvB.scaling.set(1.3, 1, 1); lvB.position.set(LVX, FWY, PPZ); lvB.material = mats.castGray; cast(lvB);
+for (const d of [-0.085, 0.085]) flange(LVX + d, FWY, PPZ, 'x', 0.12, 0.018, mats.castGray, 4);
+lathe('lvBonnet', [[0, 0], [0.036, 0], [0.036, 0.03], [0.024, 0.036], [0.024, 0.09], [0, 0.09]], 'y', LVX, FWY + 0.04, PPZ, mats.castGray, 24);
+for (const dx of [-0.036, 0.036]) box('lvYoke', 0.012, 0.13, 0.016, LVX + dx, FWY + 0.2, PPZ, mats.castGray);
+const lvStem = box('lvStem', 0.03, 0.02, 0.022, LVX, FWY + 0.18, PPZ, mats.machined);
+lathe('lvAct', [[0.01, 0], [0.035, 0], [0.095, 0.03], [0.108, 0.04], [0.108, 0.05], [0.096, 0.06], [0.045, 0.09], [0.02, 0.1], [0, 0.1]], 'y', LVX, FWY + 0.27, PPZ, mats.actP, 48);
+rbox('lvPos', 0.075, 0.095, 0.055, 0.008, LVX - 0.1, FWY + 0.2, PPZ, mats.white);
+const lvDisp = lcdPlane('lvDisp', 0.05, 0.028, LVX - 0.1, FWY + 0.215, PPZ - 0.0285);
+tube('lvAir', [[LVX - 0.1, FWY + 0.25, PPZ], [LVX - 0.1, FWY + 0.34, PPZ], [LVX - 0.04, FWY + 0.4, PPZ], [LVX, FWY + 0.385, PPZ]], 0.004, pbr('airT', '#c8862a', 0.6, 0.35));
+TAG = 'FT-202';
+cyl('ft202', 0.08, 0.12, 'x', FT2X, FWY, PPZ, mats.ss, 32); for (const d of [-0.065, 0.065]) flange(FT2X + d, FWY, PPZ, 'x', 0.11, 0.014, mats.ss, 4);
+tube('ft202Neck', [[FT2X, FWY + 0.04, PPZ], [FT2X, FWY + 0.08, PPZ], [FT2X, FWY + 0.12, PPZ - 0.02]], 0.014, mats.ss);
+lathe('ft202Head', [[0, -0.03], [0.05, -0.03], [0.052, -0.02], [0.052, 0.02], [0.05, 0.03], [0, 0.03]], '-z', FT2X, FWY + 0.14, PPZ - 0.02, mats.white, 32);
+const ft202Disp = lcdPlane('ft202Disp', 0.06, 0.034, FT2X, FWY + 0.14, PPZ - 0.0515);
+cyl('checkV', 0.075, 0.1, 'y', FRX, 1.12, PPZ, mats.castGray, 24);
+
+// ---- tablero TC-201 de pie ----
+PANE = 'enlace'; TAG = 'TC-201';
+const CBX = -3.8, CBZ = -0.9, CBW = 0.8, CBH = 1.8, CBD = 0.42, CF = CBZ - CBD / 2, CBY = 0.1 + CBH / 2;
+box('plinth', CBW, 0.1, CBD, CBX, 0.05, CBZ, mats.darkPl);
+rbox('cab', CBW, CBH, CBD, 0.01, CBX, CBY, CBZ, mats.ral7035);
+rbox('cabDoor', CBW - 0.03, CBH - 0.03, 0.008, 0.008, CBX, CBY, CF - 0.004, mats.ral7035);
+box('cabHandle', 0.02, 0.14, 0.025, CBX + CBW / 2 - 0.06, CBY, CF - 0.02, mats.darkPl);
+rbox('hmiBezel', 0.36, 0.23, 0.01, 0.008, CBX, 1.5, CF - 0.006, mats.darkPl);
+const hmi = lcdPlane('hmi', 0.34, 0.21, CBX, 1.5, CF - 0.0115, 0, 512);
+const legendTex = canvasTex('legend', 512, 384, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#1b1f23'; g.font = 'bold 22px Arial'; g.textAlign = 'center';
+  g.font = 'bold 17px Arial'; [['QUEMADOR', 0.15], ['BLOQUEO', 0.38], ['ALARMA', 0.62], ['BOMBA', 0.85]].forEach(([t, u]) => g.fillText(t, u * w, 0.34 * h)); g.font = 'bold 20px Arial'; g.fillText('LOCAL · REMOTO', 0.28 * w, 0.95 * h); g.fillText('PARO EMERG.', 0.74 * w, 0.95 * h); }, true);
+const legendM = pbr('legendM', '#ffffff', 0, 0.5, { tex: legendTex }); legendM.useAlphaFromAlbedoTexture = true;
+const legendP = B.MeshBuilder.CreatePlane('legend', { width: 0.6, height: 0.45 }, scene); legendP.position.set(CBX, 1.0, CF - 0.009); legendP.material = legendM; tagPane(legendP);
+const lx = u => CBX - 0.3 + u * 0.6, ly = v => 1.0 + 0.225 - v * 0.45;
+const pilot = (n, u, hex) => { lathe(n + 'Bz', [[0, 0], [0.022, 0], [0.022, 0.01], [0.018, 0.015], [0, 0.015]], '-z', lx(u), ly(0.2), CF - 0.008, mats.zinc, 28);
+  const m = new B.PBRMaterial(n + 'M', scene); m.albedoColor = C3('#202020'); m.roughness = 0.2; m.metallic = 0; m._on = C3(hex); m._off = C3(hex).scale(0.06);
+  const l = lathe(n + 'Lens', [[0, 0], [0.016, 0], [0.016, 0.005], [0.011, 0.012], [0, 0.013]], '-z', lx(u), ly(0.2), CF - 0.023, m, 24); glowOnly.push(l); return m; };
+const pBurn = pilot('pBurn', 0.15, '#2bff4a'), pLock = pilot('pLock', 0.38, '#ff2a1a'), pAlm = pilot('pAlm', 0.62, '#ffb21a'), pPump = pilot('pPump', 0.85, '#2bff4a');
+lathe('selBase', [[0, 0], [0.03, 0], [0.03, 0.01], [0, 0.01]], '-z', lx(0.28), ly(0.7), CF - 0.008, mats.darkPl, 28);
+const selKnob = new B.TransformNode('selKnob', scene); selKnob.position.set(lx(0.28), ly(0.7), CF - 0.026);
+box('selBar', 0.012, 0.05, 0.018, 0, 0, 0, mats.darkPl, selKnob); box('selMark', 0.004, 0.016, 0.002, 0, 0.016, -0.01, mats.white, selKnob);
+lathe('esRing', [[0, 0], [0.045, 0], [0.045, 0.005], [0, 0.005]], '-z', lx(0.74), ly(0.7), CF - 0.008, mats.yellowP, 32);
+lathe('esHead', [[0, 0], [0.016, 0], [0.016, 0.016], [0.034, 0.02], [0.034, 0.034], [0.024, 0.042], [0, 0.043]], '-z', lx(0.74), ly(0.7), CF - 0.013, mats.redP, 32);
+const cabTag = canvasTex('cabTag', 512, 64, (g, w, h) => { g.fillStyle = '#1b1f23'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = 'bold 32px Arial'; g.fillText('TC-201 · TABLERO CALDERA B-201', 14, 44); });
+const ct = B.MeshBuilder.CreatePlane('cabTagP', { width: 0.4, height: 0.05 }, scene); ct.position.set(CBX, CBY + CBH / 2 - 0.08, CF - 0.009); ct.material = pbr('cabTagM', '#ffffff', 0, 0.5, { tex: cabTag }); tagPane(ct);
+tube('cabCable', [[CBX + 0.2, 0.1, CBZ + 0.1], [CBX + 0.6, 0.012, CBZ + 0.3], [BX - 0.2, 0.012, 0.2], [BX - 0.2, 0.012, 0.6]], 0.012, mats.rubber);
+PANE = null; TAG = null;
+
+// ---- plumas de vapor (partículas) ----
+const puffTex = new B.DynamicTexture('puff', { width: 64, height: 64 }, scene, false); { const g = puffTex.getContext(), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); puffTex.hasAlpha = true; puffTex.update(); }
+function plume(n, at, dir, size, cap) {
+  const p = new B.ParticleSystem(n, cap || 600, scene); p.particleTexture = puffTex; p.emitter = at;
+  p.minEmitBox = V3(-0.02, 0, -0.02); p.maxEmitBox = V3(0.02, 0, 0.02);
+  p.color1 = new B.Color4(1, 1, 1, 0.55); p.color2 = new B.Color4(0.92, 0.95, 1, 0.4); p.colorDead = new B.Color4(1, 1, 1, 0);
+  p.minSize = size * 0.4; p.maxSize = size; p.minLifeTime = 1.2; p.maxLifeTime = 2.6; p.emitRate = 0;
+  p.direction1 = dir.add(V3(-0.25, 0, -0.25)); p.direction2 = dir.add(V3(0.25, 0, 0.25)); p.minEmitPower = 0.6; p.maxEmitPower = 1.4; p.gravity = V3(0, 0.35, 0);
+  p.addSizeGradient(0, size * 0.3); p.addSizeGradient(1, size * 2.2); p.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; p.updateSpeed = 0.016; p.start(); return p;
+}
+const psvPlume = plume('psvPlume', V3(SVX + 0.2, 3.78, 0), V3(0, 2.5, 0), 0.35, 1500);
+const leakPlume = plume('leakPlume', V3(0.2, topY + 0.02, -0.3), V3(0, 1.2, -0.6), 0.18);
+const tkPlume = plume('tkPlume', V3(TKX, 2.97, TKZ), V3(0, 0.8, 0), 0.12, 200);
+
+// ---- flechas de flujo (capa superpuesta tipo SCADA) ----
+const pathTool = pts => { const seg = []; let Lt = 0; for (let i = 0; i < pts.length - 1; i++) { const l = B.Vector3.Distance(pts[i], pts[i + 1]); if (l < 1e-6) continue; seg.push([Lt, l, pts[i], pts[i + 1]]); Lt += l; }
+  return { L: Lt, at(s, pos, dir) { s = ((s % Lt) + Lt) % Lt; for (const [a, l, p, q] of seg) if (s <= a + l) { B.Vector3.LerpToRef(p, q, (s - a) / l, pos); q.subtractToRef(p, dir); dir.normalize(); return; } } }; };
+const UP = V3(0, 1, 0), tmpDir = V3(0, 0, 0);
+const arrowBase = hex => { const m = new B.StandardMaterial('arrowM' + hex, scene); m.emissiveColor = C3(hex); m.disableLighting = true; m.alpha = 0.9;
+  const a = B.MeshBuilder.CreateCylinder('arrow' + hex, { height: 0.05, diameterTop: 0, diameterBottom: 0.035, tessellation: 12 }, scene); a.material = m; a.renderingGroupId = 1; a.isVisible = false; a.isPickable = false; return a; };
+const mkFlow = (pts, base, gap) => { const pt = pathTool(pts), n = Math.max(4, Math.round(pt.L / gap)); return { pt, s: 0, parts: Array.from({ length: n }, () => { const d = base.createInstance('a'); d.rotationQuaternion = new B.Quaternion(); d.isPickable = false; glowOnly.push(d); return d; }) }; };
+const aWater = arrowBase('#36b7ff'), aSteam = arrowBase('#f2f7ff'), aGas = arrowBase('#ffb21a');
+const flowFeed = mkFlow([...suctPath, V3(PPX, 0.5, PPZ), ...dischPath], aWater, 0.2);
+const flowSteam = mkFlow([...steamPath, V3(HX, HY, 0), ...procPath], aSteam, 0.22);
+const flowGas = mkFlow(gasPath, aGas, 0.16);
+
+// ===================== Levelbot en la escena =====================
+// Ajusta aquí la ruta del modelo, su altura, su posición y un giro extra si mira hacia atrás (yaw = Math.PI).
+// y = altura a la que flota; hideWhenClosed = solo se ve con el panel Levelbot abierto.
+const LEVELBOT = { url: 'Models/levelbot.glb', height: 0.95, x: -3.0, y: 0.85, z: -1.75, yaw: 0, hideWhenClosed: true };
+const LBK = LEVELBOT.height / 0.55;   // escala del pedestal y del anillo
+PANE = 'levelbot'; TAG = null;
+const ecoRoot = new B.TransformNode('ecoRoot', scene); ecoRoot.position.set(LEVELBOT.x, LEVELBOT.y, LEVELBOT.z);
+const ecoBody = new B.TransformNode('ecoBody', scene); ecoBody.parent = ecoRoot;
+lathe('ecoPad', [[0, 0], [0.17, 0], [0.18, 0.008], [0.16, 0.018], [0, 0.018]].map(([r, a]) => [r * LBK, a * LBK]), 'y', 0, -0.02, 0, mats.darkPl, 48, ecoRoot);
+const ecoRingM = new B.StandardMaterial('ecoRingM', scene); ecoRingM.disableLighting = true; ecoRingM.emissiveColor = C3('#36b7ff');
+const ecoRing = B.MeshBuilder.CreateTorus('ecoRing', { diameter: 0.34 * LBK, thickness: 0.012 * LBK, tessellation: 48 }, scene); ecoRing.parent = ecoRoot; ecoRing.position.set(0, 0.0, 0); ecoRing.material = ecoRingM; tagPane(ecoRing); glowOnly.push(ecoRing);
+const spinM = new B.StandardMaterial('spinM', scene); spinM.disableLighting = true; spinM.emissiveColor = C3('#ffb21a');
+const spin = new B.TransformNode('spin', scene); spin.parent = ecoRoot; spin.position.y = LEVELBOT.height + 0.1;
+for (let i = 0; i < 3; i++) { const sd = B.MeshBuilder.CreateSphere('spinDot', { diameter: 0.035, segments: 8 }, scene); sd.parent = spin; sd.position.set(Math.cos(i * 2.094) * 0.08 * LBK, 0, Math.sin(i * 2.094) * 0.08 * LBK); sd.scaling.setAll(LBK); sd.material = spinM; glowOnly.push(sd); }
+spin.setEnabled(false);
+const ecoLight = new B.PointLight('ecoLight', V3(LEVELBOT.x, LEVELBOT.y + LEVELBOT.height * 0.8, LEVELBOT.z - 0.4), scene); ecoLight.diffuse = C3('#9fdcff'); ecoLight.intensity = 0; ecoLight.range = 4;
+let ecoState = 'idle', ecoYaw = 0;
+function placeholderBot() { // Levelbot de respaldo si no se encuentra el GLB
+  const h = LEVELBOT.height, wm = pbr('ecoWhite', '#eef2f5', 0.1, 0.35, { cc: 0.6 }), gm = pbr('ecoGreen', '#2fa84f', 0.1, 0.4, { cc: 0.4 });
+  const body = B.MeshBuilder.CreateCapsule('ecoTorso', { height: h * 0.6, radius: h * 0.17, tessellation: 24 }, scene); body.parent = ecoBody; body.position.y = h * 0.36; body.material = wm; cast(body);
+  const belt = B.MeshBuilder.CreateTorus('ecoBelt', { diameter: h * 0.35, thickness: 0.03, tessellation: 40 }, scene); belt.parent = ecoBody; belt.position.y = h * 0.3; belt.material = gm; cast(belt);
+  const head = B.MeshBuilder.CreateSphere('ecoHead', { diameter: h * 0.34, segments: 24 }, scene); head.parent = ecoBody; head.position.y = h * 0.82; head.scaling.set(1.15, 0.9, 1); head.material = wm; cast(head);
+  rbox('ecoVisor', h * 0.27, h * 0.11, 0.03, 0.02, 0, h * 0.83, h * 0.145, mats.darkPl, ecoBody);
+  const eyeM = new B.StandardMaterial('ecoEye', scene); eyeM.disableLighting = true; eyeM.emissiveColor = C3('#36b7ff');
+  for (const dx of [-0.045, 0.045]) { const e = B.MeshBuilder.CreateSphere('ecoEyeM', { diameter: 0.03, segments: 10 }, scene); e.parent = ecoBody; e.position.set(dx * h, h * 0.835, h * 0.165); e.scaling.z = 0.4; e.material = eyeM; glow.addIncludedOnlyMesh(e); tagPane(e); }
+  for (const sx of [-1, 1]) { const arm = B.MeshBuilder.CreateCapsule('ecoArm', { height: h * 0.4, radius: h * 0.045, tessellation: 16 }, scene); arm.parent = ecoBody; arm.position.set(sx * h * 0.23, h * 0.42, 0); arm.rotation.z = sx * 0.18; arm.material = gm; cast(arm); }
+  cyl('ecoAnt', 0.008, 0.1, 'y', 0, h * 1.0, 0, mats.steel, 8, ecoBody);
+  const tip = B.MeshBuilder.CreateSphere('ecoTip', { diameter: 0.03, segments: 10 }, scene); tip.parent = ecoBody; tip.position.y = h * 1.05; tip.material = gm; tagPane(tip);
+}
+async function loadLevelbot() {
+  try {
+    if (!B.ImportMeshAsync) throw new Error('falta el cargador glTF');
+    const res = await B.ImportMeshAsync(LEVELBOT.url, scene);
+    const root = res.meshes[0];
+    const refresh = () => { res.transformNodes.forEach(t => t.computeWorldMatrix(true)); res.meshes.forEach(m => m.computeWorldMatrix(true)); };
+    refresh();
+    let bb = root.getHierarchyBoundingVectors(true), ext = bb.max.subtract(bb.min);
+    if (ext.y < Math.max(ext.x, ext.z) * 0.9) { // exportaciones Z-arriba (Sketchfab): endereza el modelo
+      const n = res.transformNodes.find(t => /SceneRootNode/i.test(t.name));
+      if (n) n.rotationQuaternion = B.Quaternion.Identity(); else root.rotation.x = -Math.PI / 2;
+      refresh(); bb = root.getHierarchyBoundingVectors(true); ext = bb.max.subtract(bb.min);
+    }
+    root.scaling.scaleInPlace(LEVELBOT.height / Math.max(ext.y, 1e-6)); refresh();
+    bb = root.getHierarchyBoundingVectors(true);
+    root.position.addInPlace(V3(-(bb.min.x + bb.max.x) / 2, 0.005 - bb.min.y, -(bb.min.z + bb.max.z) / 2));
+    root.parent = ecoBody; // posición local respecto a Levelbot (independiente de su escala o giro actual)
+    res.meshes.forEach(m => { m.metadata = { pane: 'levelbot' }; m.isPickable = true; m.receiveShadows = false; if (hiq) sg.addShadowCaster(m); });
+    return true;
+  } catch (e) { console.warn('[Levelbot] No se cargó ' + LEVELBOT.url + ':', e); placeholderBot(); return false; }
+}
+loadLevelbot().then(ok => { if (!ok) toast('No se encontró ' + LEVELBOT.url + ': se muestra un Levelbot de respaldo', true); showBubble('Hola, soy Levelbot. Haz clic en mí o abre el panel Levelbot para conversar sobre la caldera.', false, 9000); });
+let hlTimer = null, hlMeshes = [];
+const clearHl = () => { hlMeshes.forEach(m => { m.renderOverlay = false; }); hlMeshes = []; LBL.forEach(l => l.el.classList.remove('hl')); };
+let ecoVis = LEVELBOT.hideWhenClosed ? 0 : 1;
+function ecoShow(dt) {
+  const want = !LEVELBOT.hideWhenClosed || levelbotOpen() ? 1 : 0;
+  ecoVis += (want - ecoVis) * Math.min(1, dt * 8); if (Math.abs(want - ecoVis) < 0.01) ecoVis = want;
+  const on = ecoVis > 0.01; if (ecoRoot.isEnabled() !== on) ecoRoot.setEnabled(on);
+  ecoRoot.scaling.setAll(Math.max(ecoVis, 0.001)); ecoLight.setEnabled(on);
+  const lb = LBL.find(l => l.tag === 'Levelbot'); if (lb) lb.hidden = !on;
+}
+function ecoTick(dt, now) {
+  const t = now / 1000, talk = ecoState === 'talking', think = ecoState === 'thinking';
+  let target = Math.atan2(cam.position.x - LEVELBOT.x, cam.position.z - LEVELBOT.z) + LEVELBOT.yaw + (ecoState === 'idle' ? 0.22 * Math.sin(t * 0.35) : 0);
+  let d = target - ecoYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); ecoYaw += d * Math.min(1, dt * 3); ecoRoot.rotation.y = ecoYaw;
+  ecoBody.position.y = 0.012 * Math.sin(t * 1.6) + 0.012 + (talk ? 0.012 * Math.abs(Math.sin(t * 9)) : 0);
+  ecoBody.rotation.x = talk ? 0.03 * Math.sin(t * 6.5) : 0.008 * Math.sin(t * 0.8);
+  ecoBody.rotation.z = think ? 0.05 * Math.sin(t * 2.2) : 0.012 * Math.sin(t * 0.9);
+  spin.setEnabled(think); if (think) spin.rotation.y = t * 4;
+  const pulse = 0.5 + 0.5 * Math.sin(t * (talk ? 12 : think ? 6 : 2));
+  ecoRingM.emissiveColor = (think ? C3('#ffb21a') : C3('#36b7ff')).scale(talk || think ? 0.45 + 0.55 * pulse : 0.4 + 0.2 * pulse);
+  ecoLight.intensity = talk ? 0.5 + 0.6 * pulse : 0;
+  if (hlMeshes.length) { const a = 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(t * 5)); hlMeshes.forEach(m => m.overlayAlpha = a); }
+}
+
+glowOnly.forEach(m => glow.addIncludedOnlyMesh(m));
+
+// --- posproceso ---
+const pipeL = new B.DefaultRenderingPipeline('pipe', true, scene, [cam]);
+pipeL.samples = 4; pipeL.fxaaEnabled = false; pipeL.imageProcessingEnabled = true;
+pipeL.imageProcessing.toneMappingEnabled = true; pipeL.imageProcessing.toneMappingType = B.ImageProcessingConfiguration.TONEMAPPING_ACES;
+pipeL.imageProcessing.exposure = 1.2; pipeL.imageProcessing.contrast = 1.1;
+pipeL.imageProcessing.vignetteEnabled = true; pipeL.imageProcessing.vignetteWeight = 1.6; pipeL.imageProcessing.vignetteColor = new B.Color4(0, 0, 0, 0);
+pipeL.bloomEnabled = true; pipeL.bloomThreshold = 0.85; pipeL.bloomWeight = 0.18; pipeL.bloomKernel = 48; pipeL.bloomScale = 0.5;
+pipeL.sharpenEnabled = true; pipeL.sharpen.edgeAmount = 0.15;
+let ssao = null, hiq = true;
+function setQuality(hi) {
+  hiq = hi; $('#bQual').setAttribute('aria-pressed', hi); $('#bQual').textContent = hi ? 'Calidad alta' : 'Calidad básica';
+  pipeL.samples = hi ? 4 : 1; pipeL.fxaaEnabled = !hi; pipeL.bloomEnabled = hi; sg.useContactHardeningShadow = hi; sg.usePercentageCloserFiltering = !hi; sg.mapSize = hi ? 2048 : 1024;
+  if (hi && !ssao && B.SSAO2RenderingPipeline.IsSupported) { ssao = new B.SSAO2RenderingPipeline('ssao', scene, { ssaoRatio: 0.75, blurRatio: 1 }, [cam]);
+    ssao.radius = 0.16; ssao.totalStrength = 1.15; ssao.expensiveBlur = true; ssao.samples = 16; ssao.maxZ = 30; ssao.minZAspect = 0.5; ssao.base = 0.05; }
+  else if (!hi && ssao) { ssao.dispose(); ssao = null; }
+}
+$('#bQual').onclick = () => setQuality(!hiq);
+setQuality(innerWidth > 760);
+
+
+// --- vistas ---
+const VIEWS = {
+  general: [-2.12, 1.2, 9.6, [-0.2, 1.35, 0]],
+  interior: [-1.68, 1.3, 6.4, [0.35, 1.15, 0.1]],
+  quemador: [-2.2, 1.2, 2.9, [BX, 1.1, -0.2]],
+  nivel: [-1.9, 1.38, 2.1, [LCX - 0.1, 1.55, LCZ]],
+  vapor: [-1.35, 1.12, 6.0, [1.6, 2.0, -0.4]],
+  tablero: [-1.62, 1.45, 2.3, [CBX, 1.2, CF]],
+  levelbot: [-2.0, 1.3, 3.6, [LEVELBOT.x + 0.6, LEVELBOT.y + 0.4, LEVELBOT.z]]
+};
+let tween = null;
+function goView(k) { const v = VIEWS[k]; tween = { st: performance.now(), a0: cam.alpha, b0: cam.beta, r0: cam.radius, c0: cam.target.clone(), v: NARROW ? [v[0], v[1], v[2] * 0.8, v[3]] : v };
+  $$('[data-view]').forEach(x => x.setAttribute('aria-pressed', x.dataset.view === k)); }
+$$('[data-view]').forEach(b => b.onclick = () => { goView(b.dataset.view); if (b.dataset.view === 'interior') setCut(true); });
+$('[data-view=levelbot]').addEventListener('click', () => openPanel('levelbot', true));
+let showFlow = true, showTags = true;
+$('#bFlow').onclick = () => { showFlow = !showFlow; $('#bFlow').setAttribute('aria-pressed', showFlow); };
+$('#bTags').onclick = () => { showTags = !showTags; $('#bTags').setAttribute('aria-pressed', showTags); $('#labels').hidden = !showTags; };
+
+// --- selección en la escena: abre el panel del equipo ---
+scene.onPointerObservable.add(pi => {
+  if (pi.type !== B.PointerEventTypes.POINTERTAP || !pi.pickInfo || !pi.pickInfo.hit) return;
+  const m = pi.pickInfo.pickedMesh, pane = m && m.metadata && m.metadata.pane;
+  if (pane && (!REMOTE || (pane !== 'enlace' && pane !== 'instructor'))) openPanel(pane, true);
+});
+
+// --- etiquetas HTML ancladas ---
+const hasAl = (v, ...ids) => v.alarms.some(a => a.active && ids.includes(a.id));
+const LBL = [
+  { tag: 'B-201', at: V3(BX, Yc + 0.48, -0.1), pane: 'quemador', txt: v => BMS_NAME[v.bms] + (v.flame ? ' · ' + fmt(v.fr * 100, 0) + ' %' : ''), al: v => v.bms === 'BLOQUEO' },
+  { tag: 'PT-201', at: V3(PX + 0.25, topY + 0.4, -0.25), pane: 'quemador', txt: v => fmt(v.p, 2) + ' barg', al: v => hasAl(v, 'PAH', 'PAL', 'PSHH') },
+  { tag: 'PSV-201', at: V3(SVX, topY + 0.6, 0), pane: 'proceso', txt: v => v.psv ? 'Descargando' : 'Cerrada', al: v => v.psv },
+  { tag: 'TT-203', at: V3(BL / 2 - 0.25, 2.88, -0.36), pane: 'quemador', txt: v => fmt(v.stackT, 0) + ' °C' },
+  { tag: 'LT-201', at: V3(LTX, LTY + 0.2, LCZ), pane: 'nivel', txt: v => fmt(v.l, 1) + ' %', al: v => hasAl(v, 'LAL', 'LAH', 'LSLL', 'LSHH') },
+  { tag: 'LG-201', at: V3(LCX, LG0 + LGH + 0.1, LCZ - 0.1), pane: 'nivel', txt: v => 'mezcla ' + fmt(v.lTrue, 0) + ' %' },
+  { tag: 'LV-201', at: V3(LVX, FWY + 0.42, PPZ), pane: 'nivel', txt: v => fmt(v.lv * 100, 0) + ' % abierta' },
+  { tag: 'FT-202', at: V3(FT2X - 0.05, FWY + 0.22, PPZ - 0.02), pane: 'nivel', txt: v => kgh(v.fw) + ' kg/h' },
+  { tag: 'P-201', at: V3(PPX, 1.3, PPZ), pane: 'proceso', txt: v => v.pumpOn ? 'Marcha' : v.pump ? 'Disparo' : 'Parada', al: v => v.pump && !v.pumpOn },
+  { tag: 'FT-201', at: V3(FTX, SY + 0.3, -0.08), pane: 'proceso', txt: v => kgh(v.fs) + ' kg/h' },
+  { tag: 'HV-203', at: V3(HX, HY + 0.5, HVZ), pane: 'proceso', txt: v => 'demanda ' + v.demand + ' %' },
+  { tag: 'TK-201', at: V3(TKX + 0.2, 1.3, TKZ - 0.5), pane: 'proceso', txt: () => 'agua a 85 °C' },
+  { tag: 'TC-201', at: V3(CBX, CBY + CBH / 2 + 0.08, CF), pane: REMOTE ? 'nivel' : 'enlace', txt: v => 'Mando ' + (v.auth === 'LOCAL' ? 'local' : 'remoto') },
+  { tag: 'Levelbot', at: V3(LEVELBOT.x, LEVELBOT.y - 0.08, LEVELBOT.z - 0.2), pane: 'levelbot', txt: () => ecoState === 'thinking' ? 'pensando…' : ecoState === 'talking' ? 'hablando' : 'pregúntame' }
+];
+LBL.forEach(l => { const b = document.createElement('button'); b.className = 'tag'; b.type = 'button'; b.innerHTML = '<b></b><span></span>'; b.firstChild.textContent = l.tag; l.el = b; l.span = b.lastChild; b.onclick = () => openPanel(l.pane, true); $('#labels').appendChild(b); });
+const HL_ALIAS = { 'LIC-201': 'TC-201', 'PIC-201': 'TC-201', 'FIC-202': 'FT-202', 'PSH-201': 'PT-201', 'PSHH-201': 'PT-201', 'LG-201': 'LG-201' };
+window._eco = {
+  state(s) { ecoState = s; },
+  highlight(tags) {
+    clearHl();
+    for (const tg0 of tags) { const tg = HL_ALIAS[tg0] || tg0;
+      (TAGMESH[tg] || []).forEach(m => { if (m.isVisible !== false && m.isEnabled()) { m.overlayColor = C3('#36b7ff'); m.overlayAlpha = 0.35; m.renderOverlay = true; hlMeshes.push(m); } });
+      const l = LBL.find(x => x.tag === tg0 || x.tag === tg); if (l) l.el.classList.add('hl'); }
+    clearTimeout(hlTimer); hlTimer = setTimeout(clearHl, 9000);
+  }
+};
+window._tags = v => { for (const l of LBL) { l.span.textContent = l.txt(v); l.el.classList.toggle('al', !!(l.al && l.al(v))); } };
+const tmp = V3(0, 0, 0);
+function placeLabels() {
+  const w = canvas.clientWidth, h = canvas.clientHeight, vp = cam.viewport.toGlobal(w, h), tm = scene.getTransformMatrix(), id = B.Matrix.IdentityReadOnly;
+  if (!showTags) return;
+  for (const l of LBL) { B.Vector3.ProjectToRef(l.at, id, tm, vp, tmp); const vis = !l.hidden && tmp.z > 0 && tmp.z < 1 && tmp.x > -40 && tmp.x < w + 40 && tmp.y > -10 && tmp.y < h + 10;
+    l.el.style.display = vis ? '' : 'none'; if (vis) l.el.style.transform = `translate(${Math.round(tmp.x)}px,${Math.round(tmp.y)}px) translate(-50%,-100%)`; }
+}
+
+// --- pantallas de los instrumentos y del HMI del tablero ---
+function drawHmi(v) {
+  const c = hmi.getContext(), { width: W, height: H } = hmi.getSize();
+  c.fillStyle = '#e9edf0'; c.fillRect(0, 0, W, H); c.fillStyle = '#1b1f23'; c.fillRect(0, 0, W, 40);
+  c.fillStyle = '#fff'; c.font = 'bold 24px Arial'; c.textAlign = 'left'; c.fillText('CALDERA B-201', 12, 28); c.textAlign = 'right'; c.fillText(v.auth === 'LOCAL' ? 'LOCAL' : 'REMOTO', W - 12, 28);
+  // barra de nivel
+  c.fillStyle = '#5b6670'; c.fillRect(18, 56, 40, 200); c.fillStyle = '#1a6aa6'; const lh = 200 * clamp(v.l, 0, 100) / 100; c.fillRect(18, 256 - lh, 40, lh);
+  c.fillStyle = '#c4201a'; for (const k of [10, 25, 75]) c.fillRect(14, 256 - 2 * k, 48, 2);
+  c.fillStyle = '#111'; c.beginPath(); const sy = 256 - 2 * v.lic.sp; c.moveTo(62, sy); c.lineTo(76, sy - 8); c.lineTo(76, sy + 8); c.fill();
+  c.textAlign = 'left'; c.font = '20px Arial'; c.fillStyle = '#52514e'; c.fillText('PRESIÓN', 96, 70); c.fillText('NIVEL', 330, 70);
+  c.fillStyle = '#111'; c.font = 'bold 56px Arial'; c.fillText(v.p.toFixed(2), 96, 126); c.fillText(v.l.toFixed(1), 330, 126);
+  c.font = '20px Arial'; c.fillText('barg · SP ' + v.pic.sp.toFixed(2), 96, 152); c.fillText('% · SP ' + v.lic.sp.toFixed(0) + ' · ' + v.lic.strat, 330, 152);
+  c.font = '22px Arial'; c.fillText('Vapor ' + kgh(v.fs) + ' kg/h', 96, 192); c.fillText('Agua  ' + kgh(v.fw) + ' kg/h', 96, 222);
+  c.fillText('Fuego ' + (v.fr * 100).toFixed(0) + ' %', 330, 192); c.fillText('LV-201 ' + (v.lv * 100).toFixed(0) + ' %', 330, 222);
+  c.fillStyle = v.bms === 'BLOQUEO' ? '#c4201a' : v.flame ? '#0a5c0a' : '#5b6670'; c.fillRect(96, 236, W - 110, 30); c.fillStyle = '#fff'; c.font = 'bold 20px Arial'; c.fillText('B-201 ' + BMS_NAME[v.bms].toUpperCase(), 106, 258);
+  const al = v.alarms.find(a => a.active); if (al) { c.fillStyle = '#c4201a'; c.fillRect(0, H - 34, W, 34); c.fillStyle = '#fff'; c.font = 'bold 20px Arial'; c.fillText('⚠ ' + al.tag + ' ' + al.txt.slice(0, 34), 10, H - 10); }
+  hmi.update();
+}
+function drawBms(v) {
+  const c = bmsDisp.getContext(), { width: W, height: H } = bmsDisp.getSize();
+  c.fillStyle = '#04110a'; c.fillRect(0, 0, W, H); c.fillStyle = v.bms === 'BLOQUEO' ? '#ff6a5a' : '#7dffb0'; c.font = 'bold 34px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const t = { APAGADO: 'OFF', PURGA: 'PURGA ' + Math.max(0, 30 - Math.floor(v.bmsT)), IGNICION: 'IGNICION', BAJO: 'BAJO ' + Math.max(0, 15 - Math.floor(v.bmsT)), MODULANDO: 'MOD ' + (v.fr * 100).toFixed(0) + '%', ESPERA: 'ESPERA P', BLOQUEO: 'BLOQUEO' }[v.bms];
+  c.fillText(t, W / 2, H / 2); bmsDisp.update();
+}
+let lastDisp = 0;
+function drawDisplays(v) {
+  drawLcd(ltDisp, 'LT-201', v.l.toFixed(1), '%', 'DP');
+  drawLcd(ptDisp, 'PT-201', v.p.toFixed(2), 'bar', 'G');
+  drawLcd(ft201Disp, 'FT-201', kgh(v.fs).replace(/\./g, ''), 'kg/h', 'VORTEX');
+  drawLcd(ft202Disp, 'FT-202', kgh(v.fw).replace(/\./g, ''), 'kg/h', 'MAG');
+  drawLcd(lvDisp, 'LV-201', (v.lv * 100).toFixed(1), '%', 'POS');
+  drawLcd(ttDisp, 'TT-203', v.stackT.toFixed(0), '°C', 'PT100');
+  drawBms(v); drawHmi(v);
+}
+
+// --- tema ---
+function applyTheme() { const t = document.documentElement.dataset.theme, dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  pipeL.imageProcessing.exposure = dark ? 1.0 : 1.2; scene.environmentIntensity = dark ? 0.75 : 1.0; drawChart(); }
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); applyTheme();
+
+// --- bucle ---
+const offV = { p: 0, l: 0, lTrue: 0, h: 1.2, hApp: 1.2, fs: 0, fw: 0, ms: 0, mfw: 0, fr: 0, air: 0, flame: false, bms: 'APAGADO', bmsT: 0, lv: 0, lvCmd: 0, pump: false, pumpOn: false, demand: 0, stackT: 25, psv: false, leak: false, auth: 'LOCAL', enable: false,
+  pic: { sp: 8, mode: 'AUTO', out: 0 }, lic: { sp: 50, mode: 'AUTO', strat: '3E', out: 0 }, fic: { sp: 0 }, alarms: [] };
+const black = C3('#000000'), dimG = C3('#1fbf3a').scale(0.3), redOn = C3('#ff2a1a');
+let last = performance.now(), ang = 0, bubT = 0;
+engine.runRenderLoop(() => {
+  const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; const t = now / 1000;
+  simAdvance(dt);
+  const v = view() || offV, vis = Math.sqrt(Math.min(REMOTE ? 5 : speed, 5));
+  // llama, mirilla, quemador
+  const fl = v.flame ? 0.55 + 1.9 * v.fr : 0, flick = 1 + 0.06 * Math.sin(t * 23) + 0.04 * Math.sin(t * 37);
+  flameO.isVisible = flameC.isVisible = fl > 0; flameO.scaling.set(0.7 + 0.5 * v.fr, fl * flick, 0.7 + 0.5 * v.fr); flameC.scaling.set(0.7 + 0.4 * v.fr, fl * 0.6 * flick, 0.7 + 0.4 * v.fr);
+  sightM.emissiveColor = v.flame ? C3('#ff7a1a').scale(0.6 + 0.4 * v.fr * flick) : C3('#1a0a04');
+  damper.rotation.z = -1.2 * v.air; gasFlag.rotation.y = (v.flame ? v.fr : 0) * Math.PI / 2;
+  const st = v.bms, blink = (now / 350 | 0) % 2;
+  [true, st === 'PURGA', st === 'IGNICION' || st === 'BAJO', v.flame, st === 'BLOQUEO' && blink].forEach((on, i) => BMS_LED[i].emissiveColor = on ? BMS_LED[i]._on : black);
+  ssovM.forEach(m => m.emissiveColor = v.flame || st === 'IGNICION' ? m._on : m._off.scale(0.5));
+  // agua y vapor dentro del casco (vista de corte)
+  if (cutOn) {
+    const hA = clamp(v.hApp, 0.05, 1.55);
+    if (Math.abs(hA - waterH) > 0.002) { mkWater(hA, waterBody); waterH = hA; }
+    const hc = Math.sqrt(Math.max(2 * (Ri - 0.006) * hA - hA * hA, 0.0001));
+    surf.position.set(0, Y0s + hA + 0.002, hc / 2); surf.scaling.y = hc; bSurfN.uOffset += dt * 0.05 * (0.3 + v.fr); bSurfN.vOffset += dt * 0.02;
+    const rise = dt * (0.3 + 0.9 * v.fr) * vis * (v.flame ? 1 : 0.15);
+    bubs.forEach(b => { b.position.y += b._v * rise * 2; const top = Y0s + hA;
+      if (b.position.y > top) { b.position.y = Y0s + 0.62 + Math.random() * 0.25; b.position.x = (Math.random() - 0.5) * (BL - 0.3); b.position.z = 0.05 + Math.random() * 0.65; }
+      b.isVisible = v.flame || v.fr > 0.01; });
+  }
+  // vidrio de nivel, columna, interruptores
+  lgWater.scaling.y = clamp(Y0s + v.hApp - LG0, 0.001, LGH);
+  ledLL.emissiveColor = v.lTrue <= 10 ? redOn : dimG; ledHH.emissiveColor = v.lTrue >= 90 ? redOn : dimG;
+  // manómetro, válvulas, bomba
+  needleN.rotation.z = -(-135 + 270 * clamp(v.p, 0, 16) / 16) * Math.PI / 180;
+  lvStem.position.y = FWY + 0.18 + 0.04 * v.lv; hvStem.position.y = HY + 0.22 + 0.04 * v.demand / 100;
+  ang = (ang + (v.pumpOn ? 50 : 0) * dt) % (2 * Math.PI); ppFan.rotation.y = ang; ppLedM.emissiveColor = v.pumpOn ? C3('#2bff4a') : v.pump ? (blink ? redOn : black) : black;
+  // plumas de vapor
+  psvPlume.emitRate = v.psv ? 500 : 0; leakPlume.emitRate = v.leak && v.p > 0.2 ? 140 : 0; tkPlume.emitRate = 18;
+  // flechas de flujo
+  const flows = [[flowFeed, v.mfw / BP.Fw], [flowSteam, v.ms / 0.5], [flowGas, v.flame ? v.fr : 0]];
+  for (const [f, q] of flows) { const on = showFlow && q > 0.01; f.s += dt * 0.6 * clamp(q, 0, 1.5) * vis;
+    f.parts.forEach((d, i) => { d.isVisible = on; if (on) { f.pt.at(f.s + i * f.pt.L / f.parts.length, d.position, tmpDir); B.Quaternion.FromUnitVectorsToRef(UP, tmpDir, d.rotationQuaternion); } }); }
+  // tablero
+  pBurn.emissiveColor = v.flame ? pBurn._on : pBurn._off;
+  pLock.emissiveColor = st === 'BLOQUEO' && blink ? pLock._on : pLock._off;
+  const anyAl = v.alarms.some(a => a.active), unack = v.alarms.some(a => !a.acked);
+  pAlm.emissiveColor = anyAl && (!unack || (now / 400 | 0) % 2) ? pAlm._on : pAlm._off;
+  pPump.emissiveColor = v.pumpOn ? pPump._on : pPump._off;
+  selKnob.rotation.z = v.auth === 'LOCAL' ? Math.PI / 4 : -Math.PI / 4;
+  if (now - lastDisp > 220) { lastDisp = now; drawDisplays(v); }
+  if (tween) { const k = Math.min(1, (now - tween.st) / 800), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2, tv = tween.v;
+    cam.target.copyFrom(B.Vector3.Lerp(tween.c0, V3(...tv[3]), e)); cam.alpha = tween.a0 + (tv[0] - tween.a0) * e; cam.beta = tween.b0 + (tv[1] - tween.b0) * e; cam.radius = tween.r0 + (tv[2] - tween.r0) * e; if (k >= 1) tween = null; }
+  ecoTick(dt, now); ecoShow(dt);
+  scene.render();
+  placeLabels();
+});
+addEventListener('resize', () => engine.resize());
+new ResizeObserver(() => engine.resize()).observe($('.stage'));
+window._boiler = { setCut, goView, cam, scene };
+}
+}
+</script>
+</body>
+</html>
